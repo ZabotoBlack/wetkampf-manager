@@ -1,0 +1,39 @@
+version: '3.8'
+
+services:
+  db:
+    image: postgres:15-alpine
+    environment:
+      POSTGRES_USER: turnier
+      POSTGRES_PASSWORD: secure_password
+      POSTGRES_DB: turnier
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - turnier-net
+
+  backend:
+    build: ./backend
+    command: uvicorn main:app --host 0.0.0.0 --port 8000
+    environment:
+      DATABASE_URL: postgresql+asyncpg://turnier:secure_password@db/turnier
+    depends_on:
+      - db
+    networks:
+      - turnier-net
+
+  frontend:
+    build: .
+    ports:
+      - "80:80"
+    depends_on:
+      - backend
+    networks:
+      - turnier-net
+
+networks:
+  turnier-net:
+    driver: bridge
+
+volumes:
+  postgres_data:
