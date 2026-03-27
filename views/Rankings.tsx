@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Card } from '../components/Card';
 import { getRankings, getTeamRankings } from '../services/dataService';
 import { Gymnast, Team } from '../types';
+import { Printer } from 'lucide-react';
 
 export const Rankings: React.FC = () => {
   const [individualRankings, setIndividualRankings] = useState<(Gymnast & { totalScore: number })[]>([]);
@@ -19,20 +20,33 @@ export const Rankings: React.FC = () => {
     return () => clearInterval(interval);
   }, []);
 
+  const handlePrint = () => {
+    window.print();
+  };
+
   return (
     <div className="space-y-6">
-      <div className="flex justify-center space-x-4 mb-8">
-        <button
-          onClick={() => setActiveTab('individual')}
-          className={`px-6 py-2 rounded-full font-bold transition-colors ${activeTab === 'individual' ? 'bg-blue-600 text-white' : 'bg-white text-gray-600 hover:bg-gray-100'}`}
+      <div className="flex justify-between items-center mb-8 print:hidden max-w-4xl mx-auto">
+        <div className="flex space-x-4">
+          <button
+            onClick={() => setActiveTab('individual')}
+            className={`px-6 py-2 rounded-full font-bold transition-colors ${activeTab === 'individual' ? 'bg-blue-600 text-white' : 'bg-white text-gray-600 hover:bg-gray-100'}`}
+          >
+            Einzelwertung
+          </button>
+          <button
+            onClick={() => setActiveTab('team')}
+            className={`px-6 py-2 rounded-full font-bold transition-colors ${activeTab === 'team' ? 'bg-blue-600 text-white' : 'bg-white text-gray-600 hover:bg-gray-100'}`}
+          >
+            Mannschaftswertung
+          </button>
+        </div>
+        <button 
+          onClick={handlePrint}
+          className="bg-gray-800 hover:bg-gray-900 text-white px-4 py-2 rounded-lg flex items-center transition-colors"
         >
-          Einzelwertung
-        </button>
-        <button
-          onClick={() => setActiveTab('team')}
-          className={`px-6 py-2 rounded-full font-bold transition-colors ${activeTab === 'team' ? 'bg-blue-600 text-white' : 'bg-white text-gray-600 hover:bg-gray-100'}`}
-        >
-          Mannschaftswertung
+          <Printer className="w-4 h-4 mr-2" />
+          Drucken
         </button>
       </div>
 

@@ -9,6 +9,36 @@ export const validateApparatus = (gender: Gender, apparatus: Apparatus): boolean
   }
 };
 
+export const calculateAverageENote = (eNotes: number[]): number => {
+  if (eNotes.length === 0) return 0;
+  if (eNotes.length === 1) return eNotes[0];
+  if (eNotes.length === 2) return (eNotes[0] + eNotes[1]) / 2;
+  
+  const sorted = [...eNotes].sort((a, b) => a - b);
+  
+  if (eNotes.length === 3) {
+    return (sorted[0] + sorted[1] + sorted[2]) / 3;
+  }
+  
+  if (eNotes.length === 4) {
+    // Drop highest and lowest
+    return (sorted[1] + sorted[2]) / 2;
+  }
+  
+  if (eNotes.length === 5) {
+    // Drop highest and lowest
+    return (sorted[1] + sorted[2] + sorted[3]) / 3;
+  }
+  
+  if (eNotes.length >= 6) {
+    // Drop 2 highest and 2 lowest
+    const middle = sorted.slice(2, sorted.length - 2);
+    return middle.reduce((a, b) => a + b, 0) / middle.length;
+  }
+  
+  return 0;
+};
+
 export const calculateFinalScore = (
   mode: 'P_STUFEN' | 'LK',
   dNote: number,

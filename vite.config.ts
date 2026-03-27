@@ -8,6 +8,18 @@ export default defineConfig(({ mode }) => {
       server: {
         port: 3000,
         host: '0.0.0.0',
+        proxy: {
+          '/auth': 'http://127.0.0.1:8000',
+          '/scores': 'http://127.0.0.1:8000',
+          '/competitions': 'http://127.0.0.1:8000',
+          '/clubs': 'http://127.0.0.1:8000',
+          '/teams': 'http://127.0.0.1:8000',
+          '/gymnasts': 'http://127.0.0.1:8000',
+          '/roles': 'http://127.0.0.1:8000',
+          '/permissions': 'http://127.0.0.1:8000',
+          '/users': 'http://127.0.0.1:8000',
+          '/rankings': 'http://127.0.0.1:8000',
+        }
       },
       plugins: [react()],
       define: {

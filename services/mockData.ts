@@ -6,13 +6,13 @@ export const MOCK_TEAMS: Team[] = [
 ];
 
 export const MOCK_GYMNASTS: Gymnast[] = [
-  { id: 'g1', name: 'Lisa Müller', gender: Gender.FEMALE, teamId: 't1', club: 'TV Watzenborn' },
-  { id: 'g2', name: 'Anna Schmidt', gender: Gender.FEMALE, teamId: 't1', club: 'TV Watzenborn' },
-  { id: 'g3', name: 'Marie Klein', gender: Gender.FEMALE, teamId: 't1', club: 'TV Watzenborn' },
-  { id: 'g4', name: 'Sophie Weber', gender: Gender.FEMALE, teamId: 't1', club: 'TV Watzenborn' },
-  { id: 'g5', name: 'Max Mustermann', gender: Gender.MALE, teamId: 't2', club: 'TSG Gießen' },
-  { id: 'g6', name: 'Felix Stark', gender: Gender.MALE, teamId: 't2', club: 'TSG Gießen' },
-  { id: 'g7', name: 'Leon Wolf', gender: Gender.MALE, teamId: 't2', club: 'TSG Gießen' },
+  { id: 'g1', name: 'Lisa Müller', gender: Gender.FEMALE, teamId: 't1', club: 'TV Watzenborn', birthYear: 2010, licenseNumber: '123456', competitionClass: 'LK 2' },
+  { id: 'g2', name: 'Anna Schmidt', gender: Gender.FEMALE, teamId: 't1', club: 'TV Watzenborn', birthYear: 2011, licenseNumber: '123457', competitionClass: 'LK 2' },
+  { id: 'g3', name: 'Marie Klein', gender: Gender.FEMALE, teamId: 't1', club: 'TV Watzenborn', birthYear: 2009, licenseNumber: '123458', competitionClass: 'LK 2' },
+  { id: 'g4', name: 'Sophie Weber', gender: Gender.FEMALE, teamId: 't1', club: 'TV Watzenborn', birthYear: 2010, licenseNumber: '123459', competitionClass: 'LK 2' },
+  { id: 'g5', name: 'Max Mustermann', gender: Gender.MALE, teamId: 't2', club: 'TSG Gießen', birthYear: 2008, licenseNumber: '987654', competitionClass: 'LK 1' },
+  { id: 'g6', name: 'Felix Stark', gender: Gender.MALE, teamId: 't2', club: 'TSG Gießen', birthYear: 2009, licenseNumber: '987655', competitionClass: 'LK 1' },
+  { id: 'g7', name: 'Leon Wolf', gender: Gender.MALE, teamId: 't2', club: 'TSG Gießen', birthYear: 2008, licenseNumber: '987656', competitionClass: 'LK 1' },
 ];
 
 export const MOCK_SCORES: Score[] = [

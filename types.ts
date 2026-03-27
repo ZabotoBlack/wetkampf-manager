@@ -25,12 +25,22 @@ export enum Apparatus {
   BALKEN = 'Balken'
 }
 
+export interface Squad {
+  id: string;
+  name: string;
+  startingApparatus: Apparatus | string;
+}
+
 export interface Gymnast {
   id: string;
   name: string;
   gender: Gender;
   teamId: string;
   club: string;
+  birthYear?: number;
+  licenseNumber?: string;
+  competitionClass?: string;
+  squadId?: string;
 }
 
 export interface Team {

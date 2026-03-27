@@ -1,8 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { Card } from '../components/Card';
-import { createCompetition, importData, resetAllScores, getTeams, createTeam } from '../services/dataService';
-import { AlertTriangle, Upload, Plus, Trash2, Settings, X, Check, Loader, Users, LayoutList } from 'lucide-react';
-import { Team } from '../types';
+import { createCompetition, importData, resetAllScores, getTeams, createTeam, getGymnasts, createGymnast, getSquads, createSquad, assignGymnastToSquad } from '../services/dataService';
+import { TriangleAlert, Upload, Plus, Trash2, Settings, X, Check, Loader, Users, LayoutList } from 'lucide-react';
+import { Team, Gymnast, Gender, Squad } from '../types';
 import { APPARATUS_FEMALE, APPARATUS_MALE } from '../constants';
 
 export const AdminDashboard: React.FC = () => {
@@ -15,15 +15,29 @@ export const AdminDashboard: React.FC = () => {
   const [isLoading, setIsLoading] = useState(false);
 
   // Config Modal State
-  const [configTab, setConfigTab] = useState<'teams' | 'apparatus'>('teams');
+  const [configTab, setConfigTab] = useState<'teams' | 'apparatus' | 'gymnasts' | 'squads'>('teams');
   const [teamList, setTeamList] = useState<Team[]>([]);
   const [newTeamName, setNewTeamName] = useState('');
   const [newTeamClub, setNewTeamClub] = useState('');
+
+  const [gymnastList, setGymnastList] = useState<Gymnast[]>([]);
+  const [newGymnastName, setNewGymnastName] = useState('');
+  const [newGymnastGender, setNewGymnastGender] = useState<Gender>(Gender.FEMALE);
+  const [newGymnastTeamId, setNewGymnastTeamId] = useState('');
+  const [newGymnastBirthYear, setNewGymnastBirthYear] = useState('');
+  const [newGymnastLicense, setNewGymnastLicense] = useState('');
+  const [newGymnastClass, setNewGymnastClass] = useState('');
+
+  const [squadList, setSquadList] = useState<Squad[]>([]);
+  const [newSquadName, setNewSquadName] = useState('');
+  const [newSquadApparatus, setNewSquadApparatus] = useState('');
 
   // Load data when config modal opens
   useEffect(() => {
     if (activeModal === 'config') {
       getTeams().then(setTeamList);
+      getGymnasts().then(setGymnastList);
+      getSquads().then(setSquadList);
     }
   }, [activeModal]);
 
@@ -95,6 +109,67 @@ export const AdminDashboard: React.FC = () => {
     }
   };
 
+  const handleAddGymnast = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newGymnastName || !newGymnastTeamId) return;
+    setIsLoading(true);
+    try {
+      const team = teamList.find(t => t.id === newGymnastTeamId);
+      await createGymnast({
+        name: newGymnastName,
+        gender: newGymnastGender,
+        teamId: newGymnastTeamId,
+        club: team?.club || '',
+        birthYear: newGymnastBirthYear ? parseInt(newGymnastBirthYear) : undefined,
+        licenseNumber: newGymnastLicense || undefined,
+        competitionClass: newGymnastClass || undefined
+      });
+      const updatedGymnasts = await getGymnasts();
+      setGymnastList(updatedGymnasts);
+      setNewGymnastName('');
+      setNewGymnastBirthYear('');
+      setNewGymnastLicense('');
+      setNewGymnastClass('');
+      showStatus('success', 'Turner(in) hinzugefügt.');
+    } catch (err) {
+      showStatus('error', 'Fehler beim Hinzufügen.');
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleAddSquad = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newSquadName || !newSquadApparatus) return;
+    setIsLoading(true);
+    try {
+      await createSquad(newSquadName, newSquadApparatus);
+      const updatedSquads = await getSquads();
+      setSquadList(updatedSquads);
+      setNewSquadName('');
+      setNewSquadApparatus('');
+      showStatus('success', 'Riege hinzugefügt.');
+    } catch (err) {
+      showStatus('error', 'Fehler beim Hinzufügen der Riege.');
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleAssignGymnast = async (gymnastId: string, squadId: string) => {
+    setIsLoading(true);
+    try {
+      await assignGymnastToSquad(gymnastId, squadId);
+      const updatedGymnasts = await getGymnasts();
+      setGymnastList(updatedGymnasts);
+      showStatus('success', 'Turner(in) der Riege zugewiesen.');
+    } catch (err) {
+      showStatus('error', 'Fehler bei der Zuweisung.');
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
   return (
     <div className="max-w-4xl mx-auto">
       {/* Status Toast */}
@@ -102,7 +177,7 @@ export const AdminDashboard: React.FC = () => {
         <div className={`mb-6 p-4 rounded-lg flex items-center shadow-sm animate-fade-in ${
           statusMsg.type === 'success' ? 'bg-green-100 text-green-800 border-l-4 border-green-500' : 'bg-red-100 text-red-800 border-l-4 border-red-500'
         }`}>
-          {statusMsg.type === 'success' ? <Check className="w-5 h-5 mr-2" /> : <AlertTriangle className="w-5 h-5 mr-2" />}
+          {statusMsg.type === 'success' ? <Check className="w-5 h-5 mr-2" /> : <TriangleAlert className="w-5 h-5 mr-2" />}
           {statusMsg.text}
         </div>
       )}
@@ -245,6 +320,26 @@ export const AdminDashboard: React.FC = () => {
                   >
                     Geräte
                   </button>
+                  <button
+                     onClick={() => setConfigTab('gymnasts')}
+                     className={`px-4 py-2 font-medium text-sm rounded-t-lg transition-colors ${
+                       configTab === 'gymnasts' 
+                         ? 'bg-blue-50 text-blue-700 border-b-2 border-blue-600' 
+                         : 'text-gray-500 hover:text-gray-700'
+                     }`}
+                  >
+                    Turner/innen
+                  </button>
+                  <button
+                     onClick={() => setConfigTab('squads')}
+                     className={`px-4 py-2 font-medium text-sm rounded-t-lg transition-colors ${
+                       configTab === 'squads' 
+                         ? 'bg-blue-50 text-blue-700 border-b-2 border-blue-600' 
+                         : 'text-gray-500 hover:text-gray-700'
+                     }`}
+                  >
+                    Riegen
+                  </button>
                 </div>
 
                 {configTab === 'teams' ? (
@@ -291,6 +386,153 @@ export const AdminDashboard: React.FC = () => {
                               <div className="bg-blue-100 text-blue-800 text-xs px-2 py-1 rounded">
                                 ID: {team.id}
                               </div>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  </div>
+                ) : configTab === 'gymnasts' ? (
+                  <div>
+                    <div className="bg-gray-50 p-4 rounded-lg mb-6 border border-gray-100">
+                      <h4 className="font-semibold text-gray-700 mb-3 text-sm">Neue(n) Turner(in) anlegen</h4>
+                      <form onSubmit={handleAddGymnast} className="space-y-3">
+                        <div className="grid grid-cols-2 gap-3">
+                          <input 
+                            type="text" 
+                            placeholder="Name"
+                            className="w-full p-2 border border-gray-300 rounded text-sm focus:ring-2 focus:ring-blue-500 outline-none"
+                            value={newGymnastName}
+                            onChange={(e) => setNewGymnastName(e.target.value)}
+                          />
+                          <select
+                            className="w-full p-2 border border-gray-300 rounded text-sm focus:ring-2 focus:ring-blue-500 outline-none"
+                            value={newGymnastGender}
+                            onChange={(e) => setNewGymnastGender(e.target.value as Gender)}
+                          >
+                            <option value={Gender.FEMALE}>Weiblich</option>
+                            <option value={Gender.MALE}>Männlich</option>
+                          </select>
+                        </div>
+                        <div className="grid grid-cols-2 gap-3">
+                          <input 
+                            type="number" 
+                            placeholder="Jahrgang (z.B. 2010)"
+                            className="w-full p-2 border border-gray-300 rounded text-sm focus:ring-2 focus:ring-blue-500 outline-none"
+                            value={newGymnastBirthYear}
+                            onChange={(e) => setNewGymnastBirthYear(e.target.value)}
+                          />
+                          <input 
+                            type="text" 
+                            placeholder="Startpass-Nr. (DTB-ID)"
+                            className="w-full p-2 border border-gray-300 rounded text-sm focus:ring-2 focus:ring-blue-500 outline-none"
+                            value={newGymnastLicense}
+                            onChange={(e) => setNewGymnastLicense(e.target.value)}
+                          />
+                        </div>
+                        <div className="grid grid-cols-2 gap-3">
+                          <input 
+                            type="text" 
+                            placeholder="Wettkampfklasse (z.B. LK 2)"
+                            className="w-full p-2 border border-gray-300 rounded text-sm focus:ring-2 focus:ring-blue-500 outline-none"
+                            value={newGymnastClass}
+                            onChange={(e) => setNewGymnastClass(e.target.value)}
+                          />
+                          <select
+                            className="w-full p-2 border border-gray-300 rounded text-sm focus:ring-2 focus:ring-blue-500 outline-none"
+                            value={newGymnastTeamId}
+                            onChange={(e) => setNewGymnastTeamId(e.target.value)}
+                          >
+                            <option value="">-- Mannschaft wählen --</option>
+                            {teamList.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
+                          </select>
+                        </div>
+                        <button 
+                          type="submit" 
+                          disabled={!newGymnastName || !newGymnastTeamId || isLoading}
+                          className="w-full bg-blue-600 hover:bg-blue-700 text-white font-medium py-2 rounded text-sm transition-colors flex justify-center items-center"
+                        >
+                          {isLoading ? <Loader className="animate-spin w-4 h-4" /> : 'Hinzufügen'}
+                        </button>
+                      </form>
+                    </div>
+
+                    <h4 className="font-semibold text-gray-700 mb-2 text-sm">Aktuelle Turner/innen</h4>
+                    <div className="max-h-60 overflow-y-auto border border-gray-200 rounded-lg">
+                      {gymnastList.length === 0 ? (
+                        <p className="p-4 text-center text-gray-400 text-sm">Keine Turner vorhanden.</p>
+                      ) : (
+                        <ul className="divide-y divide-gray-100">
+                          {gymnastList.map(g => (
+                            <li key={g.id} className="p-3 flex justify-between items-center hover:bg-gray-50">
+                              <div>
+                                <div className="font-medium text-gray-800">{g.name} <span className="text-gray-400 text-xs">({g.gender})</span></div>
+                                <div className="text-xs text-gray-500">
+                                  {g.club} • Jg: {g.birthYear || '-'} • Klasse: {g.competitionClass || '-'} • ID: {g.licenseNumber || '-'}
+                                </div>
+                              </div>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  </div>
+                ) : configTab === 'squads' ? (
+                  <div>
+                    <div className="bg-gray-50 p-4 rounded-lg mb-6 border border-gray-100">
+                      <h4 className="font-semibold text-gray-700 mb-3 text-sm">Neue Riege anlegen</h4>
+                      <form onSubmit={handleAddSquad} className="space-y-3">
+                        <input 
+                          type="text" 
+                          placeholder="Name der Riege (z.B. Riege 1)"
+                          className="w-full p-2 border border-gray-300 rounded text-sm focus:ring-2 focus:ring-blue-500 outline-none"
+                          value={newSquadName}
+                          onChange={(e) => setNewSquadName(e.target.value)}
+                        />
+                        <select
+                          className="w-full p-2 border border-gray-300 rounded text-sm focus:ring-2 focus:ring-blue-500 outline-none"
+                          value={newSquadApparatus}
+                          onChange={(e) => setNewSquadApparatus(e.target.value)}
+                        >
+                          <option value="">-- Startgerät wählen --</option>
+                          <optgroup label="Weiblich">
+                            {APPARATUS_FEMALE.map(a => <option key={a} value={a}>{a}</option>)}
+                          </optgroup>
+                          <optgroup label="Männlich">
+                            {APPARATUS_MALE.map(a => <option key={a} value={a}>{a}</option>)}
+                          </optgroup>
+                        </select>
+                        <button 
+                          type="submit" 
+                          disabled={!newSquadName || !newSquadApparatus || isLoading}
+                          className="w-full bg-blue-600 hover:bg-blue-700 text-white font-medium py-2 rounded text-sm transition-colors flex justify-center items-center"
+                        >
+                          {isLoading ? <Loader className="animate-spin w-4 h-4" /> : 'Hinzufügen'}
+                        </button>
+                      </form>
+                    </div>
+
+                    <h4 className="font-semibold text-gray-700 mb-2 text-sm">Riegeneinteilung</h4>
+                    <div className="max-h-60 overflow-y-auto border border-gray-200 rounded-lg">
+                      {gymnastList.length === 0 ? (
+                        <p className="p-4 text-center text-gray-400 text-sm">Keine Turner vorhanden.</p>
+                      ) : (
+                        <ul className="divide-y divide-gray-100">
+                          {gymnastList.map(g => (
+                            <li key={g.id} className="p-3 flex justify-between items-center hover:bg-gray-50">
+                              <div>
+                                <div className="font-medium text-gray-800">{g.name}</div>
+                                <div className="text-xs text-gray-500">{g.club}</div>
+                              </div>
+                              <select
+                                className="p-1 border border-gray-300 rounded text-xs focus:ring-2 focus:ring-blue-500 outline-none"
+                                value={g.squadId || ''}
+                                onChange={(e) => handleAssignGymnast(g.id, e.target.value)}
+                                disabled={isLoading}
+                              >
+                                <option value="">-- Keine Riege --</option>
+                                {squadList.map(s => <option key={s.id} value={s.id}>{s.name} ({s.startingApparatus})</option>)}
+                              </select>
                             </li>
                           ))}
                         </ul>
@@ -386,7 +628,7 @@ export const AdminDashboard: React.FC = () => {
             {activeModal === 'reset' && (
               <div>
                 <div className="flex items-center text-red-600 mb-4 bg-red-50 p-3 rounded-lg w-fit">
-                  <AlertTriangle size={24} className="mr-2" />
+                  <TriangleAlert size={24} className="mr-2" />
                   <h3 className="text-lg font-bold">Warnung</h3>
                 </div>
                 <h4 className="text-lg font-bold text-gray-900 mb-2">Alle Wertungen löschen?</h4>

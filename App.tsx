@@ -1,38 +1,33 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { Navbar } from './components/Navbar';
 import { Login } from './views/Login';
 import { JudgeDashboard } from './views/JudgeDashboard';
 import { Rankings } from './views/Rankings';
 import { AdminDashboard } from './views/AdminDashboard';
+import { CoachDashboard } from './views/CoachDashboard';
+import { StartList } from './views/StartList';
+import { Certificates } from './views/Certificates';
 import { UserRole } from './types';
-import { getAuthRole } from './services/authService';
+import { useAuth } from './context/AuthContext';
 
 const App: React.FC = () => {
-  const [role, setRole] = useState<UserRole | null>(null);
-  const [currentView, setCurrentView] = useState<'dashboard' | 'rankings'>('dashboard');
+  const { role, login, logout, isLoading } = useAuth();
+  const [currentView, setCurrentView] = useState<'dashboard' | 'rankings' | 'startlist' | 'certificates'>('dashboard');
 
-  useEffect(() => {
-    // Check if session exists (mock)
-    const storedRole = localStorage.getItem('user_role') as UserRole | null;
-    if (storedRole) {
-      setRole(storedRole);
-    }
-  }, []);
-
-  const handleLogin = (pin: string) => {
-    const authRole = getAuthRole(pin);
-    if (authRole) {
-      setRole(authRole);
-      localStorage.setItem('user_role', authRole);
-    } else {
+  const handleLogin = async (pin: string) => {
+    const success = await login(pin);
+    if (!success) {
       alert("Ungültige PIN / Invalid PIN");
     }
   };
 
   const handleLogout = () => {
-    setRole(null);
-    localStorage.removeItem('user_role');
+    logout();
   };
+
+  if (isLoading) {
+    return <div className="min-h-screen flex items-center justify-center">Laden...</div>;
+  }
 
   if (!role) {
     return <Login onLogin={handleLogin} />;
@@ -49,16 +44,20 @@ const App: React.FC = () => {
       <main className="flex-grow container mx-auto p-4 md:p-6">
         {currentView === 'rankings' ? (
           <Rankings />
+        ) : currentView === 'startlist' ? (
+          <StartList />
+        ) : currentView === 'certificates' ? (
+          <Certificates />
         ) : (
           <>
             {role === UserRole.ADMIN && <AdminDashboard />}
             {role === UserRole.JUDGE && <JudgeDashboard />}
-            {role === UserRole.COACH && <Rankings />} 
+            {role === UserRole.COACH && <CoachDashboard />} 
           </>
         )}
       </main>
       <footer className="bg-gray-800 text-gray-400 text-center p-4 text-xs">
-        Turnwettkampf-Manager &copy; 2024 - Local Deployment
+        Turnwettkampf-Manager &copy; 2026 - Local Deployment
       </footer>
     </div>
   );
