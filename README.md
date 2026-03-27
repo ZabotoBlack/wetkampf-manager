@@ -51,6 +51,9 @@ Development-friendly values:
 
 The compose setup is production-oriented and enforces secret presence.
 
+Default behavior is now HTTPS-by-default via Caddy with internal/self-signed certificates.
+Use `.env.example` as a baseline and create your own `.env`.
+
 Example (PowerShell):
 ```powershell
 $env:SECRET_KEY = "replace-with-strong-random-secret-at-least-32-chars"
@@ -59,9 +62,39 @@ $env:ENV = "production"
 $env:DEBUG = "false"
 $env:ENABLE_DEMO_AUTH = "false"
 $env:COOKIE_SECURE = "true"
-$env:CORS_ORIGINS = "https://your-domain.example"
+$env:CORS_ORIGINS = "https://localhost"
+$env:CADDY_SITE_ADDRESS = "localhost"
+$env:CADDY_HSTS_MAX_AGE = "3600"
 docker-compose up --build
 ```
+
+### HTTPS Profiles
+
+1. Default local/self-signed (recommended for local full-stack testing):
+   - `docker-compose up --build`
+   - Caddy serves HTTPS on `https://localhost` with internal CA certs.
+2. Production with ACME certificates:
+   - Set `CADDY_SITE_ADDRESS` to your public domain.
+   - Set `CADDY_ACME_EMAIL`.
+   - Run `docker-compose -f docker-compose.yml -f docker-compose.acme.yml up --build -d`
+3. Production with mounted certificates:
+   - Put certificate/key at `./certs/cert.pem` and `./certs/key.pem`.
+   - Set `CADDY_SITE_ADDRESS` to your domain.
+   - Run `docker-compose -f docker-compose.yml -f docker-compose.certs.yml up --build -d`
+
+### Local Trust For Internal Certificates
+
+When using local internal certs, browsers may not trust the certificate authority at first.
+Use one of these approaches:
+
+1. Accept certificate warnings locally (quickest, less ergonomic).
+2. Import Caddy internal CA into your local trust store for warning-free HTTPS testing.
+
+### Ports And Routing
+
+- Port `80` is used only to redirect to HTTPS.
+- Port `443` serves the web GUI and proxies API routes to the backend.
+- Bare `/rankings` remains SPA-routed while `/rankings/*` API endpoints are proxied.
 
 ## Security Notes
 
@@ -70,6 +103,8 @@ docker-compose up --build
 - Demo PIN auth is disabled by default and blocked in production.
 - Frontend no longer stores JWTs in localStorage.
 - Refresh token sessions are persisted server-side and rotated on refresh.
+- Refresh endpoint is rate-limited more strictly and score submission has per-minute limits.
+- Token issuance now uses timezone-aware UTC timestamps consistently.
 
 ## Session Maintenance
 

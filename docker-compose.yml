@@ -24,7 +24,7 @@ services:
       ENABLE_DEMO_AUTH: ${ENABLE_DEMO_AUTH:-false}
       COOKIE_SECURE: ${COOKIE_SECURE:-true}
       SECRET_KEY: ${SECRET_KEY:?SECRET_KEY must be set}
-      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000}
+      CORS_ORIGINS: ${CORS_ORIGINS:-https://localhost,http://localhost:3000,http://127.0.0.1:3000}
       DATABASE_URL: postgresql+asyncpg://${DB_USER:-turnier}:${DB_PASSWORD:?DB_PASSWORD must be set}@db/${DB_NAME:-turnier}
     depends_on:
       db:
@@ -42,8 +42,15 @@ services:
     build: .
     ports:
       - "80:80"
+      - "443:443"
+    environment:
+      CADDY_SITE_ADDRESS: ${CADDY_SITE_ADDRESS:-localhost}
+      CADDY_HSTS_MAX_AGE: ${CADDY_HSTS_MAX_AGE:-3600}
     depends_on:
       - backend
+    volumes:
+      - caddy_data:/data
+      - caddy_config:/config
     security_opt:
       - no-new-privileges:true
     cap_drop:
@@ -59,3 +66,5 @@ networks:
 
 volumes:
   postgres_data:
+  caddy_data:
+  caddy_config:

@@ -12,8 +12,11 @@ from slowapi import Limiter, _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 from slowapi.util import get_remote_address
 from passlib.context import CryptContext
+import jwt
+import logging
 import os
 import models
+from scoring import ScoringService
 from auth import (
     ACCESS_COOKIE_NAME,
     ACCESS_TOKEN_EXPIRE_MINUTES,
@@ -59,6 +62,7 @@ if not DATABASE_URL:
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 
 limiter = Limiter(key_func=get_remote_address)
+logger = logging.getLogger(__name__)
 
 # --- DB Setup ---
 engine = create_async_engine(DATABASE_URL, echo=DEBUG)
@@ -148,7 +152,7 @@ def get_authenticated_payload(request: Request) -> dict:
         raise HTTPException(status_code=401, detail="Could not validate credentials")
     try:
         return decode_token(token, expected_type="access")
-    except Exception:
+    except jwt.InvalidTokenError:
         raise HTTPException(status_code=401, detail="Could not validate credentials")
 
 
@@ -196,30 +200,30 @@ async def cleanup_expired_refresh_sessions(db: AsyncSession) -> int:
 # --- Pydantic Schemas ---
 # Input Models
 class CompetitionCreate(BaseModel):
-    name: str
+    name: str = Field(..., min_length=1, max_length=128)
 
 class ClubCreate(BaseModel):
-    name: str
+    name: str = Field(..., min_length=1, max_length=128)
 
 class TeamCreate(BaseModel):
-    name: str
-    club_id: int
-    competition_id: int
+    name: str = Field(..., min_length=1, max_length=128)
+    club_id: int = Field(..., gt=0)
+    competition_id: int = Field(..., gt=0)
 
 class GymnastCreate(BaseModel):
-    name: str
-    gender: str # 'M' or 'F'
-    team_id: int
-    birth_year: Optional[int] = None
-    license_number: Optional[str] = None
-    competition_class: Optional[str] = None
+    name: str = Field(..., min_length=1, max_length=128)
+    gender: str = Field(..., pattern=r"^(M|F)$")
+    team_id: int = Field(..., gt=0)
+    birth_year: Optional[int] = Field(None, ge=1900, le=2100)
+    license_number: Optional[str] = Field(None, min_length=1, max_length=64)
+    competition_class: Optional[str] = Field(None, min_length=1, max_length=64)
 
 class ScoreSubmit(BaseModel):
-    gymnast_id: int
-    apparatus: str
-    d_note: float
-    e_note: float
-    neutral: float
+    gymnast_id: int = Field(..., gt=0)
+    apparatus: str = Field(..., min_length=1, max_length=64)
+    d_note: float = Field(..., ge=0, le=20)
+    e_note: float = Field(..., ge=0, le=20)
+    neutral: float = Field(..., ge=0, le=20)
     judge_pin: Optional[str] = None # To link to user
 
 class AuthLogin(BaseModel):
@@ -267,17 +271,17 @@ class GymnastOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 class RoleCreate(BaseModel):
-    name: str
+    name: str = Field(..., min_length=2, max_length=64)
 
 class PermissionCreate(BaseModel):
-    name: str
+    name: str = Field(..., min_length=2, max_length=64)
 
 class UserContextRoleCreate(BaseModel):
-    user_id: int
-    role_id: int
+    user_id: int = Field(..., gt=0)
+    role_id: int = Field(..., gt=0)
     club_id: Optional[int] = None
     competition_id: Optional[int] = None
-    apparatus: Optional[str] = None
+    apparatus: Optional[str] = Field(None, min_length=1, max_length=64)
 
 class RoleOut(BaseModel):
     id: int
@@ -481,12 +485,12 @@ async def get_me(request: Request, response: Response):
             "username": payload.get("username", ""),
             "permissions": payload.get("permissions", [])
         }
-    except Exception:
+    except jwt.InvalidTokenError:
         raise HTTPException(status_code=401, detail="Invalid token")
 
 
 @app.post("/auth/refresh", response_model=Token)
-@limiter.limit("20/minute")
+@limiter.limit("5/minute")
 async def refresh_auth(request: Request, response: Response, db: AsyncSession = Depends(get_db)):
     refresh_token = request.cookies.get(REFRESH_COOKIE_NAME)
     if not refresh_token:
@@ -500,7 +504,7 @@ async def refresh_auth(request: Request, response: Response, db: AsyncSession = 
             raise HTTPException(status_code=401, detail="Invalid token")
         if not token_id:
             raise HTTPException(status_code=401, detail="Invalid token")
-    except Exception:
+    except jwt.InvalidTokenError:
         raise HTTPException(status_code=401, detail="Invalid token")
 
     refresh_session_result = await db.execute(
@@ -583,8 +587,8 @@ async def logout(request: Request, response: Response, db: AsyncSession = Depend
             token_id = payload.get("jti")
             if token_id:
                 await revoke_refresh_session(db, token_id)
-        except Exception:
-            pass
+        except jwt.InvalidTokenError:
+            logger.warning("logout received invalid refresh token")
 
     clear_auth_cookies(response)
     return {"status": "ok"}
@@ -625,6 +629,21 @@ async def get_permissions(db: AsyncSession = Depends(get_db), _: dict = Depends(
 
 @app.post("/roles/{role_id}/permissions/{permission_id}", dependencies=[Depends(RequirePermission("manage:roles"))])
 async def assign_permission_to_role(role_id: int, permission_id: int, db: AsyncSession = Depends(get_db), _: None = Depends(require_csrf)):
+    if role_id < 1 or permission_id < 1:
+        raise HTTPException(status_code=400, detail="Invalid role or permission id")
+
+    role = await db.get(models.Role, role_id)
+    if not role:
+        raise HTTPException(status_code=404, detail="Role not found")
+
+    permission = await db.get(models.Permission, permission_id)
+    if not permission:
+        raise HTTPException(status_code=404, detail="Permission not found")
+
+    existing = await db.get(models.RolePermission, {"role_id": role_id, "permission_id": permission_id})
+    if existing:
+        return {"status": "ok"}
+
     role_perm = models.RolePermission(role_id=role_id, permission_id=permission_id)
     db.add(role_perm)
     await db.commit()
@@ -687,7 +706,7 @@ async def create_team(team: TeamCreate, db: AsyncSession = Depends(get_db), _: N
 
 @app.get("/teams", response_model=List[TeamOut])
 async def get_teams(competition_id: Optional[int] = None, db: AsyncSession = Depends(get_db), _: dict = Depends(get_authenticated_payload)):
-    if competition_id is not None and competition_id < 1:
+    if competition_id is not None and (competition_id < 1 or competition_id > 2147483647):
         raise HTTPException(status_code=400, detail="Invalid competition_id")
     query = select(models.Team)
     if competition_id:
@@ -713,7 +732,7 @@ async def create_gymnast(gymnast: GymnastCreate, db: AsyncSession = Depends(get_
 
 @app.get("/gymnasts", response_model=List[GymnastOut])
 async def get_gymnasts(team_id: Optional[int] = None, db: AsyncSession = Depends(get_db), _: dict = Depends(get_authenticated_payload)):
-    if team_id is not None and team_id < 1:
+    if team_id is not None and (team_id < 1 or team_id > 2147483647):
         raise HTTPException(status_code=400, detail="Invalid team_id")
     query = select(models.Gymnast)
     if team_id:
@@ -723,6 +742,7 @@ async def get_gymnasts(team_id: Optional[int] = None, db: AsyncSession = Depends
 
 # Scores
 @app.post("/scores")
+@limiter.limit("60/minute")
 async def submit_score(score: ScoreSubmit, db: AsyncSession = Depends(get_db), token_payload: dict = Depends(RequirePermission("submit:score")), _: None = Depends(require_csrf)):
     # Context-aware check: Does the user have "submit:score" for this specific apparatus?
     user_perms = token_payload.get("permissions", [])
@@ -735,6 +755,35 @@ async def submit_score(score: ScoreSubmit, db: AsyncSession = Depends(get_db), t
                 break
                 
     if not has_context_perm:
+        raise HTTPException(status_code=403, detail="Insufficient permissions")
+
+    gymnast_result = await db.execute(
+        select(models.Gymnast)
+        .where(models.Gymnast.id == score.gymnast_id)
+        .options(selectinload(models.Gymnast.team))
+    )
+    gymnast = gymnast_result.scalars().first()
+    if not gymnast:
+        raise HTTPException(status_code=404, detail="Gymnast not found")
+
+    if gymnast.team is None:
+        raise HTTPException(status_code=400, detail="Gymnast has no assigned team")
+
+    if not ScoringService.validate_gender_apparatus(gymnast.gender, score.apparatus):
+        raise HTTPException(status_code=400, detail="Apparatus not valid for gymnast")
+
+    submit_contexts = [ctx for ctx in user_perms if "submit:score" in ctx.get("permissions", [])]
+    allowed_competitions = {
+        ctx.get("competition_id") for ctx in submit_contexts if ctx.get("competition_id") is not None
+    }
+    allowed_clubs = {
+        ctx.get("club_id") for ctx in submit_contexts if ctx.get("club_id") is not None
+    }
+
+    if allowed_competitions and gymnast.team.competition_id not in allowed_competitions:
+        raise HTTPException(status_code=403, detail="Insufficient permissions")
+
+    if allowed_clubs and gymnast.team.club_id not in allowed_clubs:
         raise HTTPException(status_code=403, detail="Insufficient permissions")
 
     # Calculate Final Score
@@ -770,8 +819,13 @@ async def submit_score(score: ScoreSubmit, db: AsyncSession = Depends(get_db), t
     return {"status": "ok", "final_score": final}
 
 @app.get("/scores", response_model=List[ScoreOut])
-async def get_scores(db: AsyncSession = Depends(get_db), _: dict = Depends(get_authenticated_payload)):
-    result = await db.execute(select(models.Score))
+async def get_scores(skip: int = 0, limit: int = 100, db: AsyncSession = Depends(get_db), _: dict = Depends(get_authenticated_payload)):
+    if skip < 0:
+        raise HTTPException(status_code=400, detail="Invalid skip")
+    if limit < 1 or limit > 500:
+        raise HTTPException(status_code=400, detail="Invalid limit")
+
+    result = await db.execute(select(models.Score).offset(skip).limit(limit))
     return result.scalars().all()
 
 @app.get("/rankings/individual")

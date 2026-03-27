@@ -16,5 +16,6 @@ COPY --from=build /app/dist /srv
 USER caddy
 
 EXPOSE 80
+EXPOSE 443
 
 CMD ["caddy", "run", "--config", "/etc/caddy/Caddyfile", "--adapter", "caddyfile"]

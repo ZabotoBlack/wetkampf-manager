@@ -1,0 +1,8 @@
+services:
+  frontend:
+    environment:
+      CADDY_SITE_ADDRESS: ${CADDY_SITE_ADDRESS:?Set public domain, e.g. score.example.org}
+      CADDY_HSTS_MAX_AGE: ${CADDY_HSTS_MAX_AGE:-31536000}
+    volumes:
+      - ./Caddyfile.certs:/etc/caddy/Caddyfile:ro
+      - ./certs:/etc/caddy/certs:ro

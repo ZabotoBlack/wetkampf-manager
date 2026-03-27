@@ -15,6 +15,30 @@ interface User {
   permissions: PermissionContext[];
 }
 
+const isPermissionContext = (value: unknown): value is PermissionContext => {
+  if (!value || typeof value !== 'object') return false;
+  const candidate = value as Record<string, unknown>;
+  return (
+    typeof candidate.role === 'string' &&
+    (typeof candidate.club_id === 'number' || candidate.club_id === null) &&
+    (typeof candidate.competition_id === 'number' || candidate.competition_id === null) &&
+    (typeof candidate.apparatus === 'string' || candidate.apparatus === null) &&
+    Array.isArray(candidate.permissions) &&
+    candidate.permissions.every((entry) => typeof entry === 'string')
+  );
+};
+
+const isAuthPayload = (value: unknown): value is User => {
+  if (!value || typeof value !== 'object') return false;
+  const candidate = value as Record<string, unknown>;
+  return (
+    typeof candidate.user_id === 'number' &&
+    typeof candidate.username === 'string' &&
+    Array.isArray(candidate.permissions) &&
+    candidate.permissions.every((entry) => isPermissionContext(entry))
+  );
+};
+
 interface AuthContextType {
   user: User | null;
   role: UserRole | null;
@@ -63,6 +87,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       if (response.ok) {
         const data = await response.json();
+        if (!isAuthPayload(data)) {
+          throw new Error('Invalid auth payload');
+        }
+
         setUser({
           user_id: data.user_id,
           username: data.username,
@@ -101,6 +129,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       if (response.ok) {
         const data = await response.json();
+        if (!isAuthPayload(data)) {
+          return false;
+        }
 
         setUser({
           user_id: data.user_id,

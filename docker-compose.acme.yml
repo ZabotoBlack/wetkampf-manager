@@ -1,0 +1,8 @@
+services:
+  frontend:
+    environment:
+      CADDY_SITE_ADDRESS: ${CADDY_SITE_ADDRESS:?Set public domain, e.g. score.example.org}
+      CADDY_ACME_EMAIL: ${CADDY_ACME_EMAIL:?Set ACME account email}
+      CADDY_HSTS_MAX_AGE: ${CADDY_HSTS_MAX_AGE:-31536000}
+    volumes:
+      - ./Caddyfile.acme:/etc/caddy/Caddyfile:ro

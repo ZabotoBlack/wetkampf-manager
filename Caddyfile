@@ -1,13 +1,17 @@
-:80 {
+(security_headers) {
   header {
+    -Server
     X-Content-Type-Options nosniff
     X-Frame-Options DENY
     Referrer-Policy no-referrer
     Permissions-Policy geolocation=(), microphone=(), camera=()
+    Strict-Transport-Security "max-age={$CADDY_HSTS_MAX_AGE:3600}; includeSubDomains"
     Content-Security-Policy "default-src 'self'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'; img-src 'self' data:; script-src 'self'; style-src 'self'; connect-src 'self'"
   }
+}
 
-  @api path /auth /auth/* /scores /scores/* /competitions /competitions/* /clubs /clubs/* /teams /teams/* /gymnasts /gymnasts/* /roles /roles/* /permissions /permissions/* /users /users/* /rankings /rankings/*
+(api_and_spa_routes) {
+  @api path /auth /auth/* /scores /scores/* /competitions /competitions/* /clubs /clubs/* /teams /teams/* /gymnasts /gymnasts/* /roles /roles/* /permissions /permissions/* /users /users/* /rankings/*
   handle @api {
     reverse_proxy backend:8000
   }
@@ -17,4 +21,14 @@
     try_files {path} /index.html
     file_server
   }
+}
+
+:80 {
+  redir https://{host}{uri} permanent
+}
+
+https://{$CADDY_SITE_ADDRESS:localhost} {
+  tls internal
+  import security_headers
+  import api_and_spa_routes
 }
