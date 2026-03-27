@@ -1,4 +1,12 @@
 :80 {
+  header {
+    X-Content-Type-Options nosniff
+    X-Frame-Options DENY
+    Referrer-Policy no-referrer
+    Permissions-Policy geolocation=(), microphone=(), camera=()
+    Content-Security-Policy "default-src 'self'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'; img-src 'self' data:; script-src 'self'; style-src 'self'; connect-src 'self'"
+  }
+
   @api path /auth /auth/* /scores /scores/* /competitions /competitions/* /clubs /clubs/* /teams /teams/* /gymnasts /gymnasts/* /roles /roles/* /permissions /permissions/* /users /users/* /rankings /rankings/*
   handle @api {
     reverse_proxy backend:8000

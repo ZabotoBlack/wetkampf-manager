@@ -17,7 +17,7 @@ const App: React.FC = () => {
   const handleLogin = async (pin: string) => {
     const success = await login(pin);
     if (!success) {
-      alert("Ungültige PIN / Invalid PIN");
+      alert("Anmeldung fehlgeschlagen.");
     }
   };
 

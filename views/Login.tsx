@@ -41,10 +41,6 @@ export const Login: React.FC<LoginProps> = ({ onLogin }) => {
           </button>
         </form>
         
-        <div className="mt-8 text-xs text-gray-400">
-          <p>Demo PINs:</p>
-          <p>Admin: 9999 | Richter: 1234 | Trainer: 1111</p>
-        </div>
       </div>
     </div>
   );

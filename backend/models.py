@@ -19,6 +19,21 @@ class User(Base):
     # Relationships
     context_roles = relationship("UserContextRole", back_populates="user")
     scores_judged = relationship("Score", back_populates="judge")
+    refresh_sessions = relationship("RefreshSession", back_populates="user")
+
+
+class RefreshSession(Base):
+    __tablename__ = "refresh_sessions"
+    id = Column(Integer, primary_key=True, index=True)
+    token_id = Column(String, unique=True, index=True, nullable=False)
+    subject = Column(String, index=True, nullable=False)
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=True)
+    expires_at = Column(DateTime, nullable=False, index=True)
+    created_at = Column(DateTime, default=datetime.datetime.utcnow, nullable=False)
+    revoked = Column(Boolean, default=False, index=True, nullable=False)
+    revoked_at = Column(DateTime, nullable=True)
+
+    user = relationship("User", back_populates="refresh_sessions")
 
 class Role(Base):
     __tablename__ = "roles"

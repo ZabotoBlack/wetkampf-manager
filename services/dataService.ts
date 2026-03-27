@@ -1,13 +1,27 @@
 import { Gymnast, Score, Team, Squad } from '../types';
 import { MOCK_GYMNASTS, MOCK_SCORES, MOCK_TEAMS } from './mockData';
 
+const getCookieValue = (name: string): string | null => {
+  const cookie = document.cookie
+    .split('; ')
+    .find((entry) => entry.startsWith(`${name}=`));
+  return cookie ? decodeURIComponent(cookie.split('=')[1]) : null;
+};
+
 // Helper to get auth headers
-const getAuthHeaders = () => {
-  const token = localStorage.getItem('jwt_token');
-  return {
+const getAuthHeaders = (withCsrf = false) => {
+  const headers: Record<string, string> = {
     'Content-Type': 'application/json',
-    ...(token ? { 'Authorization': `Bearer ${token}` } : {})
   };
+
+  if (withCsrf) {
+    const csrfToken = getCookieValue('csrf_token');
+    if (csrfToken) {
+      headers['X-CSRF-Token'] = csrfToken;
+    }
+  }
+
+  return headers;
 };
 
 let scores: Score[] = [...MOCK_SCORES];
@@ -42,7 +56,7 @@ export const assignGymnastToSquad = async (gymnastId: string, squadId: string): 
 
 export const getGymnasts = async (): Promise<Gymnast[]> => {
   try {
-    const response = await fetch('/gymnasts', { headers: getAuthHeaders() });
+    const response = await fetch('/gymnasts', { headers: getAuthHeaders(), credentials: 'include' });
     if (response.ok) {
       const data = await response.json();
       // Map backend model to frontend model
@@ -65,7 +79,7 @@ export const getGymnasts = async (): Promise<Gymnast[]> => {
 
 export const getTeams = async (): Promise<Team[]> => {
   try {
-    const response = await fetch('/teams', { headers: getAuthHeaders() });
+    const response = await fetch('/teams', { headers: getAuthHeaders(), credentials: 'include' });
     if (response.ok) {
       const data = await response.json();
       return data.map((t: any) => ({
@@ -83,7 +97,7 @@ export const getTeams = async (): Promise<Team[]> => {
 
 export const getScores = async (): Promise<Score[]> => {
   try {
-    const response = await fetch('/scores', { headers: getAuthHeaders() });
+    const response = await fetch('/scores', { headers: getAuthHeaders(), credentials: 'include' });
     if (response.ok) {
       const data = await response.json();
       return data.map((s: any) => ({
@@ -107,7 +121,8 @@ export const submitScore = async (newScore: Score): Promise<void> => {
   try {
     const response = await fetch('/scores', {
       method: 'POST',
-      headers: getAuthHeaders(),
+      headers: getAuthHeaders(true),
+      credentials: 'include',
       body: JSON.stringify({
         gymnast_id: parseInt(newScore.gymnastId),
         apparatus: newScore.apparatus,
@@ -118,17 +133,15 @@ export const submitScore = async (newScore: Score): Promise<void> => {
     });
     
     if (!response.ok) {
-      const errorData = await response.json();
-      throw new Error(errorData.detail || 'Failed to submit score');
+      throw new Error('Wertung konnte nicht gespeichert werden.');
     }
     
     // Also update local mock state for immediate UI updates if backend fails later
     scores = [...scores.filter(s => !(s.gymnastId === newScore.gymnastId && s.apparatus === newScore.apparatus)), newScore];
     return Promise.resolve();
   } catch (e) {
-    console.error("Failed to submit score to backend, falling back to mock", e);
-    scores = [...scores.filter(s => !(s.gymnastId === newScore.gymnastId && s.apparatus === newScore.apparatus)), newScore];
-    return Promise.resolve();
+    console.error("Failed to submit score", e);
+    throw e;
   }
 };
 
@@ -212,12 +225,12 @@ export const createCompetition = async (name: string): Promise<void> => {
   try {
     const response = await fetch('/competitions', {
       method: 'POST',
-      headers: getAuthHeaders(),
+      headers: getAuthHeaders(true),
+      credentials: 'include',
       body: JSON.stringify({ name })
     });
     if (!response.ok) {
-      const errorData = await response.json();
-      throw new Error(errorData.detail || 'Failed to create competition');
+      throw new Error('Wettkampf konnte nicht erstellt werden.');
     }
   } catch (e) {
     console.error("Failed to create competition", e);
@@ -233,7 +246,8 @@ export const createTeam = async (name: string, club: string): Promise<Team> => {
     // Let's just pass a dummy club_id and competition_id for now as the backend requires them.
     const response = await fetch('/teams', {
       method: 'POST',
-      headers: getAuthHeaders(),
+      headers: getAuthHeaders(true),
+      credentials: 'include',
       body: JSON.stringify({ 
         name,
         club_id: 1, // Mock
@@ -250,20 +264,11 @@ export const createTeam = async (name: string, club: string): Promise<Team> => {
         gymnastIds: []
       };
     } else {
-      const errorData = await response.json();
-      throw new Error(errorData.detail || 'Failed to create team');
+      throw new Error('Team konnte nicht erstellt werden.');
     }
   } catch (e) {
     console.error("Failed to create team", e);
-    // Fallback to mock
-    const newTeam: Team = {
-      id: Math.random().toString(36).substr(2, 9),
-      name,
-      club,
-      gymnastIds: []
-    };
-    teams.push(newTeam);
-    return Promise.resolve(newTeam);
+    throw e;
   }
 };
 
@@ -271,7 +276,8 @@ export const createGymnast = async (gymnast: Omit<Gymnast, 'id'>): Promise<Gymna
   try {
     const response = await fetch('/gymnasts', {
       method: 'POST',
-      headers: getAuthHeaders(),
+      headers: getAuthHeaders(true),
+      credentials: 'include',
       body: JSON.stringify({
         name: gymnast.name,
         gender: gymnast.gender,
@@ -295,25 +301,11 @@ export const createGymnast = async (gymnast: Omit<Gymnast, 'id'>): Promise<Gymna
         competitionClass: data.competition_class
       };
     } else {
-      const errorData = await response.json();
-      throw new Error(errorData.detail || 'Failed to create gymnast');
+      throw new Error('Turner:in konnte nicht erstellt werden.');
     }
   } catch (e) {
     console.error("Failed to create gymnast", e);
-    // Fallback to mock
-    const newGymnast: Gymnast = {
-      ...gymnast,
-      id: Math.random().toString(36).substr(2, 9)
-    };
-    gymnasts.push(newGymnast);
-    
-    // Add to team
-    const team = teams.find(t => t.id === gymnast.teamId);
-    if (team) {
-      team.gymnastIds.push(newGymnast.id);
-    }
-    
-    return Promise.resolve(newGymnast);
+    throw e;
   }
 };
 

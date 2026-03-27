@@ -4,3 +4,5 @@ sqlalchemy==2.0.48
 asyncpg==0.31.0
 pydantic==2.12.5
 PyJWT==2.12.1
+slowapi==0.1.9
+passlib[bcrypt]==1.7.4

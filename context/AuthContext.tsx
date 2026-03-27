@@ -18,7 +18,6 @@ interface User {
 interface AuthContextType {
   user: User | null;
   role: UserRole | null;
-  token: string | null;
   login: (pin: string) => Promise<boolean>;
   logout: () => void;
   hasPermission: (permission: string, apparatus?: string) => boolean;
@@ -30,26 +29,38 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<User | null>(null);
   const [role, setRole] = useState<UserRole | null>(null);
-  const [token, setToken] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
-    const storedToken = localStorage.getItem('jwt_token');
-    if (storedToken) {
-      setToken(storedToken);
-      checkAuth(storedToken);
-    } else {
-      setIsLoading(false);
-    }
+    checkAuth();
   }, []);
 
-  const checkAuth = async (jwtToken: string) => {
+  const getCookieValue = (name: string): string | null => {
+    const cookie = document.cookie
+      .split('; ')
+      .find((entry) => entry.startsWith(`${name}=`));
+    return cookie ? decodeURIComponent(cookie.split('=')[1]) : null;
+  };
+
+  const checkAuth = async () => {
     try {
-      const response = await fetch('/auth/me', {
-        headers: {
-          'Authorization': `Bearer ${jwtToken}`
-        }
+      let response = await fetch('/auth/me', {
+        credentials: 'include'
       });
+
+      if (response.status === 401) {
+        const refreshResponse = await fetch('/auth/refresh', {
+          method: 'POST',
+          credentials: 'include'
+        });
+
+        if (refreshResponse.ok) {
+          response = await fetch('/auth/me', {
+            credentials: 'include'
+          });
+        }
+      }
+
       if (response.ok) {
         const data = await response.json();
         setUser({
@@ -84,14 +95,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         headers: {
           'Content-Type': 'application/json'
         },
+        credentials: 'include',
         body: JSON.stringify({ pin })
       });
 
       if (response.ok) {
         const data = await response.json();
-        setToken(data.access_token);
-        localStorage.setItem('jwt_token', data.access_token);
-        
+
         setUser({
           user_id: data.user_id,
           username: data.username,
@@ -116,10 +126,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const logout = () => {
+    const csrfToken = getCookieValue('csrf_token');
+    fetch('/auth/logout', {
+      method: 'POST',
+      credentials: 'include',
+      headers: csrfToken ? { 'X-CSRF-Token': csrfToken } : undefined
+    }).catch(() => {
+      // Ignore logout transport failures; local session is still cleared.
+    });
+
     setUser(null);
     setRole(null);
-    setToken(null);
-    localStorage.removeItem('jwt_token');
   };
 
   const hasPermission = (permission: string, apparatus?: string): boolean => {
@@ -136,7 +153,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   return (
-    <AuthContext.Provider value={{ user, role, token, login, logout, hasPermission, isLoading }}>
+    <AuthContext.Provider value={{ user, role, login, logout, hasPermission, isLoading }}>
       {children}
     </AuthContext.Provider>
   );

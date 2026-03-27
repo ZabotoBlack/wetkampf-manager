@@ -1,16 +1,45 @@
-from fastapi import FastAPI, HTTPException, Depends, status
+from fastapi import FastAPI, HTTPException, Depends, Request, Response, status
+from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 from sqlalchemy.orm import sessionmaker, selectinload
 from sqlalchemy.future import select
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 from typing import List, Optional
-from datetime import timedelta
+from datetime import datetime, timedelta
+import secrets
+from slowapi import Limiter, _rate_limit_exceeded_handler
+from slowapi.errors import RateLimitExceeded
+from slowapi.util import get_remote_address
+from passlib.context import CryptContext
 import os
 import models
-from auth import create_access_token, get_user_permissions, ACCESS_TOKEN_EXPIRE_MINUTES, RequirePermission, oauth2_scheme, SECRET_KEY, ALGORITHM
-import jwt
+from auth import (
+    ACCESS_COOKIE_NAME,
+    ACCESS_TOKEN_EXPIRE_MINUTES,
+    REFRESH_COOKIE_NAME,
+    REFRESH_TOKEN_EXPIRE_MINUTES,
+    RequirePermission,
+    SECRET_KEY,
+    create_access_token,
+    create_refresh_token,
+    decode_token,
+    get_request_token,
+)
 
 # --- Config ---
+ENV = os.getenv("ENV", "development").lower()
+DEBUG = os.getenv("DEBUG", "false").lower() == "true"
+IS_PRODUCTION = ENV == "production"
+ENABLE_DEMO_AUTH = os.getenv("ENABLE_DEMO_AUTH", "false").lower() == "true" and not IS_PRODUCTION
+COOKIE_SECURE = os.getenv("COOKIE_SECURE", "true").lower() == "true"
+CSRF_COOKIE_NAME = "csrf_token"
+CSRF_HEADER_NAME = "X-CSRF-Token"
+CORS_ORIGINS = [
+    origin.strip()
+    for origin in os.getenv("CORS_ORIGINS", "http://localhost:3000").split(",")
+    if origin.strip()
+]
+
 # Prefer a full DATABASE_URL from environment/secret store.
 DATABASE_URL = os.getenv("DATABASE_URL")
 if not DATABASE_URL:
@@ -27,15 +56,122 @@ if not DATABASE_URL:
         DATABASE_URL = f"postgresql+asyncpg://{db_user}@{db_host}:{db_port}/{db_name}"
 
 app = FastAPI(title="Turnwettkampf-Manager API")
+pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
+
+limiter = Limiter(key_func=get_remote_address)
+app.state.limiter = limiter
+app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=CORS_ORIGINS,
+    allow_credentials=True,
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=["Content-Type", "Authorization", "X-CSRF-Token"],
+)
 
 # --- DB Setup ---
-engine = create_async_engine(DATABASE_URL, echo=True)
+engine = create_async_engine(DATABASE_URL, echo=DEBUG)
 AsyncSessionLocal = sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
 
 async def get_db():
     async with AsyncSessionLocal() as session:
-        yield session
-        await session.commit()
+        try:
+            yield session
+            await session.commit()
+        except Exception:
+            await session.rollback()
+            raise
+
+
+def set_auth_cookies(response: Response, access_token: str, refresh_token: str):
+    csrf_token = secrets.token_urlsafe(32)
+
+    response.set_cookie(
+        key=ACCESS_COOKIE_NAME,
+        value=access_token,
+        httponly=True,
+        secure=COOKIE_SECURE,
+        samesite="lax",
+        max_age=ACCESS_TOKEN_EXPIRE_MINUTES * 60,
+        path="/",
+    )
+    response.set_cookie(
+        key=REFRESH_COOKIE_NAME,
+        value=refresh_token,
+        httponly=True,
+        secure=COOKIE_SECURE,
+        samesite="lax",
+        max_age=REFRESH_TOKEN_EXPIRE_MINUTES * 60,
+        path="/auth",
+    )
+    response.set_cookie(
+        key=CSRF_COOKIE_NAME,
+        value=csrf_token,
+        httponly=False,
+        secure=COOKIE_SECURE,
+        samesite="lax",
+        max_age=REFRESH_TOKEN_EXPIRE_MINUTES * 60,
+        path="/",
+    )
+
+
+def clear_auth_cookies(response: Response):
+    response.delete_cookie(ACCESS_COOKIE_NAME, path="/")
+    response.delete_cookie(REFRESH_COOKIE_NAME, path="/auth")
+    response.delete_cookie(CSRF_COOKIE_NAME, path="/")
+
+
+def get_authenticated_payload(request: Request) -> dict:
+    token = get_request_token(request, cookie_name=ACCESS_COOKIE_NAME)
+    if not token:
+        raise HTTPException(status_code=401, detail="Could not validate credentials")
+    try:
+        return decode_token(token, expected_type="access")
+    except Exception:
+        raise HTTPException(status_code=401, detail="Could not validate credentials")
+
+
+def require_csrf(request: Request):
+    cookie_token = request.cookies.get(CSRF_COOKIE_NAME)
+    header_token = request.headers.get(CSRF_HEADER_NAME)
+    if not cookie_token or not header_token or cookie_token != header_token:
+        raise HTTPException(status_code=403, detail="Invalid CSRF token")
+
+
+async def create_refresh_session(db: AsyncSession, token_id: str, subject: str, user_id: Optional[int]):
+    session = models.RefreshSession(
+        token_id=token_id,
+        subject=subject,
+        user_id=user_id,
+        expires_at=datetime.utcnow() + timedelta(minutes=REFRESH_TOKEN_EXPIRE_MINUTES),
+        revoked=False,
+    )
+    db.add(session)
+
+
+async def revoke_refresh_session(db: AsyncSession, token_id: str):
+    result = await db.execute(
+        select(models.RefreshSession).where(models.RefreshSession.token_id == token_id)
+    )
+    session = result.scalars().first()
+    if session and not session.revoked:
+        session.revoked = True
+        session.revoked_at = datetime.utcnow()
+
+
+async def cleanup_expired_refresh_sessions(db: AsyncSession) -> int:
+    now = datetime.utcnow()
+    result = await db.execute(
+        select(models.RefreshSession).where(
+            (models.RefreshSession.expires_at <= now) |
+            (models.RefreshSession.revoked.is_(True) & models.RefreshSession.revoked_at.is_not(None))
+        )
+    )
+    stale_sessions = result.scalars().all()
+    for session in stale_sessions:
+        await db.delete(session)
+    return len(stale_sessions)
 
 # --- Pydantic Schemas ---
 # Input Models
@@ -67,10 +203,10 @@ class ScoreSubmit(BaseModel):
     judge_pin: Optional[str] = None # To link to user
 
 class AuthLogin(BaseModel):
-    pin: str
+    pin: str = Field(..., min_length=4, max_length=4, pattern=r"^[0-9]{4}$")
 
 class Token(BaseModel):
-    access_token: str
+    access_token: Optional[str] = None
     token_type: str
     user_id: int
     username: str
@@ -156,13 +292,31 @@ class ScoreOut(BaseModel):
 
 # Auth
 @app.post("/auth/login", response_model=Token)
-async def login(auth: AuthLogin, db: AsyncSession = Depends(get_db)):
+@limiter.limit("10/minute")
+async def login(request: Request, response: Response, auth: AuthLogin, db: AsyncSession = Depends(get_db)):
+    user = None
+
+    # Legacy lookup path for existing plaintext pins.
     result = await db.execute(select(models.User).where(models.User.pin == auth.pin))
-    user = result.scalars().first()
+    legacy_user = result.scalars().first()
+    if legacy_user:
+        user = legacy_user
+        if not user.password_hash:
+            user.password_hash = pwd_context.hash(auth.pin)
+
+    # New lookup path for hashed pins only.
+    if user is None:
+        hashed_users_result = await db.execute(
+            select(models.User).where(models.User.password_hash.is_not(None))
+        )
+        for candidate in hashed_users_result.scalars().all():
+            if candidate.password_hash and pwd_context.verify(auth.pin, candidate.password_hash):
+                user = candidate
+                break
     
     if not user:
-        # Fallback for demo if DB is empty
-        if auth.pin in ["9999", "1234", "1111"]:
+        # Demo auth is explicit opt-in and never enabled in production.
+        if ENABLE_DEMO_AUTH and auth.pin in ["9999", "1234", "1111"]:
             # Mock user for demo purposes
             user_id = 0
             username = "demo_user"
@@ -203,16 +357,33 @@ async def login(auth: AuthLogin, db: AsyncSession = Depends(get_db)):
                 data={"sub": str(user_id), "username": username, "permissions": permissions},
                 expires_delta=access_token_expires
             )
+            refresh_token = create_refresh_token(
+                data={
+                    "sub": str(user_id),
+                    "username": username,
+                    "jti": secrets.token_urlsafe(24),
+                }
+            )
+
+            demo_refresh_payload = decode_token(refresh_token, expected_type="refresh")
+            await create_refresh_session(
+                db,
+                token_id=demo_refresh_payload["jti"],
+                subject=str(user_id),
+                user_id=None,
+            )
+
+            set_auth_cookies(response, access_token, refresh_token)
             
             return {
-                "access_token": access_token,
+                "access_token": None,
                 "token_type": "bearer",
                 "user_id": user_id,
                 "username": username,
                 "permissions": permissions
             }
             
-        raise HTTPException(status_code=401, detail="Invalid PIN")
+        raise HTTPException(status_code=401, detail="Invalid credentials")
         
     # Real user login
     # Fetch roles and permissions
@@ -242,9 +413,26 @@ async def login(auth: AuthLogin, db: AsyncSession = Depends(get_db)):
         data={"sub": str(user.id), "username": user.username, "permissions": permissions},
         expires_delta=access_token_expires
     )
+    refresh_token = create_refresh_token(
+        data={
+            "sub": str(user.id),
+            "username": user.username,
+            "jti": secrets.token_urlsafe(24),
+        }
+    )
+
+    refresh_payload = decode_token(refresh_token, expected_type="refresh")
+    await create_refresh_session(
+        db,
+        token_id=refresh_payload["jti"],
+        subject=str(user.id),
+        user_id=user.id,
+    )
+
+    set_auth_cookies(response, access_token, refresh_token)
     
     return {
-        "access_token": access_token,
+        "access_token": None,
         "token_type": "bearer",
         "user_id": user.id,
         "username": user.username,
@@ -252,26 +440,152 @@ async def login(auth: AuthLogin, db: AsyncSession = Depends(get_db)):
     }
 
 @app.get("/auth/me", response_model=Token)
-async def get_me(token: str = Depends(oauth2_scheme)):
+async def get_me(request: Request, response: Response):
     try:
-        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+        token = get_request_token(request, cookie_name=ACCESS_COOKIE_NAME)
+        if not token:
+            raise HTTPException(status_code=401, detail="Invalid token")
+        payload = decode_token(token, expected_type="access")
         user_id = payload.get("sub")
         if user_id is None:
             raise HTTPException(status_code=401, detail="Invalid token")
+
+        if not request.cookies.get(CSRF_COOKIE_NAME):
+            response.set_cookie(
+                key=CSRF_COOKIE_NAME,
+                value=secrets.token_urlsafe(32),
+                httponly=False,
+                secure=COOKIE_SECURE,
+                samesite="lax",
+                max_age=REFRESH_TOKEN_EXPIRE_MINUTES * 60,
+                path="/",
+            )
             
         return {
-            "access_token": token,
+            "access_token": None,
             "token_type": "bearer",
             "user_id": int(user_id),
             "username": payload.get("username", ""),
             "permissions": payload.get("permissions", [])
         }
-    except jwt.InvalidTokenError:
+    except Exception:
         raise HTTPException(status_code=401, detail="Invalid token")
+
+
+@app.post("/auth/refresh", response_model=Token)
+@limiter.limit("20/minute")
+async def refresh_auth(request: Request, response: Response, db: AsyncSession = Depends(get_db)):
+    refresh_token = request.cookies.get(REFRESH_COOKIE_NAME)
+    if not refresh_token:
+        raise HTTPException(status_code=401, detail="Invalid token")
+
+    try:
+        payload = decode_token(refresh_token, expected_type="refresh")
+        user_id = payload.get("sub")
+        token_id = payload.get("jti")
+        if user_id is None:
+            raise HTTPException(status_code=401, detail="Invalid token")
+        if not token_id:
+            raise HTTPException(status_code=401, detail="Invalid token")
+    except Exception:
+        raise HTTPException(status_code=401, detail="Invalid token")
+
+    refresh_session_result = await db.execute(
+        select(models.RefreshSession).where(
+            models.RefreshSession.token_id == token_id,
+            models.RefreshSession.revoked.is_(False),
+        )
+    )
+    refresh_session = refresh_session_result.scalars().first()
+    if not refresh_session:
+        raise HTTPException(status_code=401, detail="Invalid token")
+    if refresh_session.expires_at <= datetime.utcnow():
+        refresh_session.revoked = True
+        refresh_session.revoked_at = datetime.utcnow()
+        raise HTTPException(status_code=401, detail="Invalid token")
+
+    permissions = []
+    username = payload.get("username", "")
+
+    if int(user_id) > 0:
+        query = (
+            select(models.UserContextRole)
+            .where(models.UserContextRole.user_id == int(user_id))
+            .options(
+                selectinload(models.UserContextRole.role).selectinload(models.Role.permissions)
+            )
+        )
+        res = await db.execute(query)
+        context_roles = res.scalars().all()
+
+        for cr in context_roles:
+            perms = [p.name for p in cr.role.permissions]
+            permissions.append({
+                "role": cr.role.name,
+                "club_id": cr.club_id,
+                "competition_id": cr.competition_id,
+                "apparatus": cr.apparatus,
+                "permissions": perms,
+            })
+
+    access_token = create_access_token(
+        data={"sub": str(user_id), "username": username, "permissions": permissions},
+        expires_delta=timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES),
+    )
+    await revoke_refresh_session(db, token_id)
+
+    rotated_refresh_token = create_refresh_token(
+        data={
+            "sub": str(user_id),
+            "username": username,
+            "jti": secrets.token_urlsafe(24),
+        }
+    )
+    rotated_refresh_payload = decode_token(rotated_refresh_token, expected_type="refresh")
+    persisted_user_id = int(user_id) if int(user_id) > 0 else None
+    await create_refresh_session(
+        db,
+        token_id=rotated_refresh_payload["jti"],
+        subject=str(user_id),
+        user_id=persisted_user_id,
+    )
+
+    set_auth_cookies(response, access_token, rotated_refresh_token)
+
+    return {
+        "access_token": None,
+        "token_type": "bearer",
+        "user_id": int(user_id),
+        "username": username,
+        "permissions": permissions,
+    }
+
+
+@app.post("/auth/logout")
+async def logout(request: Request, response: Response, db: AsyncSession = Depends(get_db), _: None = Depends(require_csrf)):
+    refresh_token = request.cookies.get(REFRESH_COOKIE_NAME)
+    if refresh_token:
+        try:
+            payload = decode_token(refresh_token, expected_type="refresh")
+            token_id = payload.get("jti")
+            if token_id:
+                await revoke_refresh_session(db, token_id)
+        except Exception:
+            pass
+
+    clear_auth_cookies(response)
+    return {"status": "ok"}
+
+
+@app.post("/auth/sessions/cleanup", dependencies=[Depends(RequirePermission("manage:users"))])
+@limiter.limit("10/hour")
+async def cleanup_refresh_sessions_endpoint(request: Request, db: AsyncSession = Depends(get_db), _: None = Depends(require_csrf)):
+    deleted = await cleanup_expired_refresh_sessions(db)
+    return {"status": "ok", "deleted": deleted}
 
 # --- RBAC Management ---
 @app.post("/roles", response_model=RoleOut, dependencies=[Depends(RequirePermission("manage:roles"))])
-async def create_role(role: RoleCreate, db: AsyncSession = Depends(get_db)):
+async def create_role(role: RoleCreate, db: AsyncSession = Depends(get_db), _: None = Depends(require_csrf)):
     new_role = models.Role(name=role.name)
     db.add(new_role)
     await db.commit()
@@ -279,12 +593,12 @@ async def create_role(role: RoleCreate, db: AsyncSession = Depends(get_db)):
     return new_role
 
 @app.get("/roles", response_model=List[RoleOut])
-async def get_roles(db: AsyncSession = Depends(get_db)):
+async def get_roles(db: AsyncSession = Depends(get_db), _: dict = Depends(get_authenticated_payload)):
     result = await db.execute(select(models.Role))
     return result.scalars().all()
 
 @app.post("/permissions", response_model=PermissionOut, dependencies=[Depends(RequirePermission("manage:roles"))])
-async def create_permission(perm: PermissionCreate, db: AsyncSession = Depends(get_db)):
+async def create_permission(perm: PermissionCreate, db: AsyncSession = Depends(get_db), _: None = Depends(require_csrf)):
     new_perm = models.Permission(name=perm.name)
     db.add(new_perm)
     await db.commit()
@@ -292,19 +606,19 @@ async def create_permission(perm: PermissionCreate, db: AsyncSession = Depends(g
     return new_perm
 
 @app.get("/permissions", response_model=List[PermissionOut])
-async def get_permissions(db: AsyncSession = Depends(get_db)):
+async def get_permissions(db: AsyncSession = Depends(get_db), _: dict = Depends(get_authenticated_payload)):
     result = await db.execute(select(models.Permission))
     return result.scalars().all()
 
 @app.post("/roles/{role_id}/permissions/{permission_id}", dependencies=[Depends(RequirePermission("manage:roles"))])
-async def assign_permission_to_role(role_id: int, permission_id: int, db: AsyncSession = Depends(get_db)):
+async def assign_permission_to_role(role_id: int, permission_id: int, db: AsyncSession = Depends(get_db), _: None = Depends(require_csrf)):
     role_perm = models.RolePermission(role_id=role_id, permission_id=permission_id)
     db.add(role_perm)
     await db.commit()
     return {"status": "ok"}
 
 @app.post("/users/context-roles", response_model=UserContextRoleOut, dependencies=[Depends(RequirePermission("manage:users"))])
-async def assign_role_to_user(ctx: UserContextRoleCreate, db: AsyncSession = Depends(get_db)):
+async def assign_role_to_user(ctx: UserContextRoleCreate, db: AsyncSession = Depends(get_db), _: None = Depends(require_csrf)):
     new_ctx = models.UserContextRole(
         user_id=ctx.user_id,
         role_id=ctx.role_id,
@@ -319,7 +633,7 @@ async def assign_role_to_user(ctx: UserContextRoleCreate, db: AsyncSession = Dep
 
 # Competitions
 @app.post("/competitions", response_model=CompetitionOut, dependencies=[Depends(RequirePermission("manage:competitions"))])
-async def create_competition(comp: CompetitionCreate, db: AsyncSession = Depends(get_db)):
+async def create_competition(comp: CompetitionCreate, db: AsyncSession = Depends(get_db), _: None = Depends(require_csrf)):
     new_comp = models.Competition(name=comp.name)
     db.add(new_comp)
     await db.commit()
@@ -327,13 +641,13 @@ async def create_competition(comp: CompetitionCreate, db: AsyncSession = Depends
     return new_comp
 
 @app.get("/competitions", response_model=List[CompetitionOut])
-async def get_competitions(db: AsyncSession = Depends(get_db)):
+async def get_competitions(db: AsyncSession = Depends(get_db), _: dict = Depends(get_authenticated_payload)):
     result = await db.execute(select(models.Competition))
     return result.scalars().all()
 
 # Clubs
 @app.post("/clubs", response_model=ClubOut, dependencies=[Depends(RequirePermission("manage:clubs"))])
-async def create_club(club: ClubCreate, db: AsyncSession = Depends(get_db)):
+async def create_club(club: ClubCreate, db: AsyncSession = Depends(get_db), _: None = Depends(require_csrf)):
     new_club = models.Club(name=club.name)
     db.add(new_club)
     await db.commit()
@@ -341,13 +655,13 @@ async def create_club(club: ClubCreate, db: AsyncSession = Depends(get_db)):
     return new_club
 
 @app.get("/clubs", response_model=List[ClubOut])
-async def get_clubs(db: AsyncSession = Depends(get_db)):
+async def get_clubs(db: AsyncSession = Depends(get_db), _: dict = Depends(get_authenticated_payload)):
     result = await db.execute(select(models.Club))
     return result.scalars().all()
 
 # Teams
 @app.post("/teams", response_model=TeamOut, dependencies=[Depends(RequirePermission("manage:teams"))])
-async def create_team(team: TeamCreate, db: AsyncSession = Depends(get_db)):
+async def create_team(team: TeamCreate, db: AsyncSession = Depends(get_db), _: None = Depends(require_csrf)):
     new_team = models.Team(
         name=team.name, 
         club_id=team.club_id, 
@@ -359,7 +673,9 @@ async def create_team(team: TeamCreate, db: AsyncSession = Depends(get_db)):
     return new_team
 
 @app.get("/teams", response_model=List[TeamOut])
-async def get_teams(competition_id: Optional[int] = None, db: AsyncSession = Depends(get_db)):
+async def get_teams(competition_id: Optional[int] = None, db: AsyncSession = Depends(get_db), _: dict = Depends(get_authenticated_payload)):
+    if competition_id is not None and competition_id < 1:
+        raise HTTPException(status_code=400, detail="Invalid competition_id")
     query = select(models.Team)
     if competition_id:
         query = query.where(models.Team.competition_id == competition_id)
@@ -368,7 +684,7 @@ async def get_teams(competition_id: Optional[int] = None, db: AsyncSession = Dep
 
 # Gymnasts
 @app.post("/gymnasts", response_model=GymnastOut, dependencies=[Depends(RequirePermission("manage:gymnasts"))])
-async def create_gymnast(gymnast: GymnastCreate, db: AsyncSession = Depends(get_db)):
+async def create_gymnast(gymnast: GymnastCreate, db: AsyncSession = Depends(get_db), _: None = Depends(require_csrf)):
     new_gymnast = models.Gymnast(
         name=gymnast.name,
         gender=models.Gender(gymnast.gender),
@@ -383,7 +699,9 @@ async def create_gymnast(gymnast: GymnastCreate, db: AsyncSession = Depends(get_
     return new_gymnast
 
 @app.get("/gymnasts", response_model=List[GymnastOut])
-async def get_gymnasts(team_id: Optional[int] = None, db: AsyncSession = Depends(get_db)):
+async def get_gymnasts(team_id: Optional[int] = None, db: AsyncSession = Depends(get_db), _: dict = Depends(get_authenticated_payload)):
+    if team_id is not None and team_id < 1:
+        raise HTTPException(status_code=400, detail="Invalid team_id")
     query = select(models.Gymnast)
     if team_id:
         query = query.where(models.Gymnast.team_id == team_id)
@@ -392,7 +710,7 @@ async def get_gymnasts(team_id: Optional[int] = None, db: AsyncSession = Depends
 
 # Scores
 @app.post("/scores")
-async def submit_score(score: ScoreSubmit, db: AsyncSession = Depends(get_db), token_payload: dict = Depends(RequirePermission("submit:score"))):
+async def submit_score(score: ScoreSubmit, db: AsyncSession = Depends(get_db), token_payload: dict = Depends(RequirePermission("submit:score")), _: None = Depends(require_csrf)):
     # Context-aware check: Does the user have "submit:score" for this specific apparatus?
     user_perms = token_payload.get("permissions", [])
     has_context_perm = False
@@ -404,7 +722,7 @@ async def submit_score(score: ScoreSubmit, db: AsyncSession = Depends(get_db), t
                 break
                 
     if not has_context_perm:
-        raise HTTPException(status_code=403, detail=f"Not authorized to submit scores for apparatus {score.apparatus}")
+        raise HTTPException(status_code=403, detail="Insufficient permissions")
 
     # Calculate Final Score
     # Note: In a real implementation, we would call backend.scoring logic here
@@ -439,17 +757,32 @@ async def submit_score(score: ScoreSubmit, db: AsyncSession = Depends(get_db), t
     return {"status": "ok", "final_score": final}
 
 @app.get("/scores", response_model=List[ScoreOut])
-async def get_scores(db: AsyncSession = Depends(get_db)):
+async def get_scores(db: AsyncSession = Depends(get_db), _: dict = Depends(get_authenticated_payload)):
     result = await db.execute(select(models.Score))
     return result.scalars().all()
 
 @app.get("/rankings/individual")
-async def get_individual_rankings(db: AsyncSession = Depends(get_db)):
+async def get_individual_rankings(db: AsyncSession = Depends(get_db), _: dict = Depends(get_authenticated_payload)):
     # This is a placeholder for the complex aggregation logic
     # In a real app, use SQLAlchemy func.sum and group_by
     return []
 
+
+@app.get("/health")
+async def health():
+    return {"status": "ok", "environment": ENV}
+
 @app.on_event("startup")
 async def startup():
+    if IS_PRODUCTION:
+        if SECRET_KEY == "insecure-dev-secret-change-me" or len(SECRET_KEY) < 32:
+            raise RuntimeError("SECRET_KEY must be set to a strong value in production")
+        if ENABLE_DEMO_AUTH:
+            raise RuntimeError("ENABLE_DEMO_AUTH cannot be enabled in production")
+
     async with engine.begin() as conn:
         await conn.run_sync(models.Base.metadata.create_all)
+
+    async with AsyncSessionLocal() as session:
+        await cleanup_expired_refresh_sessions(session)
+        await session.commit()
