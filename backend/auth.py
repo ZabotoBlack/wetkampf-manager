@@ -8,8 +8,14 @@ from sqlalchemy.future import select
 from sqlalchemy.orm import selectinload
 import models
 
-ENV = os.getenv("ENV", "development").lower()
-SECRET_KEY = os.getenv("SECRET_KEY", "insecure-dev-secret-change-me")
+ENV = os.getenv("ENV", "development")
+SECRET_KEY = os.getenv("SECRET_KEY")
+
+if ENV.lower() == "development" and not SECRET_KEY:
+    SECRET_KEY = "insecure-dev-secret-change-me"
+
+if ENV.lower() != "development" and not SECRET_KEY:
+    raise RuntimeError("SECRET_KEY must be set when ENV is not 'development'")
 ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE_MINUTES = int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", "15"))
 REFRESH_TOKEN_EXPIRE_MINUTES = int(os.getenv("REFRESH_TOKEN_EXPIRE_MINUTES", str(60 * 24 * 7)))

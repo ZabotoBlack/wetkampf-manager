@@ -18,7 +18,7 @@ interface User {
 interface AuthContextType {
   user: User | null;
   role: UserRole | null;
-  login: (pin: string) => Promise<boolean>;
+  login: (username: string, pin: string) => Promise<boolean>;
   logout: () => void;
   hasPermission: (permission: string, apparatus?: string) => boolean;
   isLoading: boolean;
@@ -88,7 +88,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
-  const login = async (pin: string): Promise<boolean> => {
+  const login = async (username: string, pin: string): Promise<boolean> => {
     try {
       const response = await fetch('/auth/login', {
         method: 'POST',
@@ -96,7 +96,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           'Content-Type': 'application/json'
         },
         credentials: 'include',
-        body: JSON.stringify({ pin })
+        body: JSON.stringify({ username, pin })
       });
 
       if (response.ok) {

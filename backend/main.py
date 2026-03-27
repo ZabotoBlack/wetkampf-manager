@@ -5,7 +5,8 @@ from sqlalchemy.orm import sessionmaker, selectinload
 from sqlalchemy.future import select
 from pydantic import BaseModel, ConfigDict, Field
 from typing import List, Optional
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
+from contextlib import asynccontextmanager
 import secrets
 from slowapi import Limiter, _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
@@ -55,13 +56,36 @@ if not DATABASE_URL:
     else:
         DATABASE_URL = f"postgresql+asyncpg://{db_user}@{db_host}:{db_port}/{db_name}"
 
-app = FastAPI(title="Turnwettkampf-Manager API")
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 
 limiter = Limiter(key_func=get_remote_address)
+
+# --- DB Setup ---
+engine = create_async_engine(DATABASE_URL, echo=DEBUG)
+AsyncSessionLocal = sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    if IS_PRODUCTION:
+        if SECRET_KEY == "insecure-dev-secret-change-me" or len(SECRET_KEY) < 32:
+            raise RuntimeError("SECRET_KEY must be set to a strong value in production")
+        if ENABLE_DEMO_AUTH:
+            raise RuntimeError("ENABLE_DEMO_AUTH cannot be enabled in production")
+
+    async with engine.begin() as conn:
+        await conn.run_sync(models.Base.metadata.create_all)
+
+    async with AsyncSessionLocal() as session:
+        await cleanup_expired_refresh_sessions(session)
+        await session.commit()
+
+    yield
+
+
+app = FastAPI(title="Turnwettkampf-Manager API", lifespan=lifespan)
 app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
-
 app.add_middleware(
     CORSMiddleware,
     allow_origins=CORS_ORIGINS,
@@ -69,10 +93,6 @@ app.add_middleware(
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allow_headers=["Content-Type", "Authorization", "X-CSRF-Token"],
 )
-
-# --- DB Setup ---
-engine = create_async_engine(DATABASE_URL, echo=DEBUG)
-AsyncSessionLocal = sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
 
 async def get_db():
     async with AsyncSessionLocal() as session:
@@ -144,7 +164,7 @@ async def create_refresh_session(db: AsyncSession, token_id: str, subject: str, 
         token_id=token_id,
         subject=subject,
         user_id=user_id,
-        expires_at=datetime.utcnow() + timedelta(minutes=REFRESH_TOKEN_EXPIRE_MINUTES),
+        expires_at=datetime.now(timezone.utc) + timedelta(minutes=REFRESH_TOKEN_EXPIRE_MINUTES),
         revoked=False,
     )
     db.add(session)
@@ -157,11 +177,11 @@ async def revoke_refresh_session(db: AsyncSession, token_id: str):
     session = result.scalars().first()
     if session and not session.revoked:
         session.revoked = True
-        session.revoked_at = datetime.utcnow()
+        session.revoked_at = datetime.now(timezone.utc)
 
 
 async def cleanup_expired_refresh_sessions(db: AsyncSession) -> int:
-    now = datetime.utcnow()
+    now = datetime.now(timezone.utc)
     result = await db.execute(
         select(models.RefreshSession).where(
             (models.RefreshSession.expires_at <= now) |
@@ -203,6 +223,7 @@ class ScoreSubmit(BaseModel):
     judge_pin: Optional[str] = None # To link to user
 
 class AuthLogin(BaseModel):
+    username: str = Field(..., min_length=2, max_length=64)
     pin: str = Field(..., min_length=4, max_length=4, pattern=r"^[0-9]{4}$")
 
 class Token(BaseModel):
@@ -294,32 +315,24 @@ class ScoreOut(BaseModel):
 @app.post("/auth/login", response_model=Token)
 @limiter.limit("10/minute")
 async def login(request: Request, response: Response, auth: AuthLogin, db: AsyncSession = Depends(get_db)):
-    user = None
+    result = await db.execute(select(models.User).where(models.User.username == auth.username))
+    user = result.scalars().first()
+    authenticated = False
 
-    # Legacy lookup path for existing plaintext pins.
-    result = await db.execute(select(models.User).where(models.User.pin == auth.pin))
-    legacy_user = result.scalars().first()
-    if legacy_user:
-        user = legacy_user
-        if not user.password_hash:
-            user.password_hash = pwd_context.hash(auth.pin)
-
-    # New lookup path for hashed pins only.
-    if user is None:
-        hashed_users_result = await db.execute(
-            select(models.User).where(models.User.password_hash.is_not(None))
-        )
-        for candidate in hashed_users_result.scalars().all():
-            if candidate.password_hash and pwd_context.verify(auth.pin, candidate.password_hash):
-                user = candidate
-                break
+    if user:
+        if user.password_hash:
+            authenticated = pwd_context.verify(auth.pin, user.password_hash)
+        elif user.pin:
+            authenticated = secrets.compare_digest(user.pin, auth.pin)
+            if authenticated:
+                user.password_hash = pwd_context.hash(auth.pin)
     
-    if not user:
+    if not authenticated:
         # Demo auth is explicit opt-in and never enabled in production.
         if ENABLE_DEMO_AUTH and auth.pin in ["9999", "1234", "1111"]:
             # Mock user for demo purposes
             user_id = 0
-            username = "demo_user"
+            username = auth.username
             role_name = "ADMIN" if auth.pin == "9999" else "JUDGE" if auth.pin == "1234" else "COACH"
 
             demo_permissions_by_role = {
@@ -499,9 +512,9 @@ async def refresh_auth(request: Request, response: Response, db: AsyncSession = 
     refresh_session = refresh_session_result.scalars().first()
     if not refresh_session:
         raise HTTPException(status_code=401, detail="Invalid token")
-    if refresh_session.expires_at <= datetime.utcnow():
+    if refresh_session.expires_at <= datetime.now(timezone.utc):
         refresh_session.revoked = True
-        refresh_session.revoked_at = datetime.utcnow()
+        refresh_session.revoked_at = datetime.now(timezone.utc)
         raise HTTPException(status_code=401, detail="Invalid token")
 
     permissions = []
@@ -771,18 +784,3 @@ async def get_individual_rankings(db: AsyncSession = Depends(get_db), _: dict = 
 @app.get("/health")
 async def health():
     return {"status": "ok", "environment": ENV}
-
-@app.on_event("startup")
-async def startup():
-    if IS_PRODUCTION:
-        if SECRET_KEY == "insecure-dev-secret-change-me" or len(SECRET_KEY) < 32:
-            raise RuntimeError("SECRET_KEY must be set to a strong value in production")
-        if ENABLE_DEMO_AUTH:
-            raise RuntimeError("ENABLE_DEMO_AUTH cannot be enabled in production")
-
-    async with engine.begin() as conn:
-        await conn.run_sync(models.Base.metadata.create_all)
-
-    async with AsyncSessionLocal() as session:
-        await cleanup_expired_refresh_sessions(session)
-        await session.commit()

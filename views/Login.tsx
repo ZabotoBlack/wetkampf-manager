@@ -2,15 +2,16 @@ import React, { useState } from 'react';
 import { Lock } from 'lucide-react';
 
 interface LoginProps {
-  onLogin: (pin: string) => void;
+  onLogin: (username: string, pin: string) => void;
 }
 
 export const Login: React.FC<LoginProps> = ({ onLogin }) => {
+  const [username, setUsername] = useState('');
   const [pin, setPin] = useState('');
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    onLogin(pin);
+    onLogin(username.trim(), pin);
   };
 
   return (
@@ -20,9 +21,18 @@ export const Login: React.FC<LoginProps> = ({ onLogin }) => {
           <Lock className="text-white w-8 h-8" />
         </div>
         <h1 className="text-2xl font-bold text-gray-800 mb-2">Turnwettkampf-Manager</h1>
-        <p className="text-gray-500 mb-8">Bitte PIN eingeben / Enter PIN</p>
+        <p className="text-gray-500 mb-8">Bitte Benutzername und PIN eingeben</p>
         
         <form onSubmit={handleSubmit} className="space-y-4">
+          <input
+            type="text"
+            value={username}
+            onChange={(e) => setUsername(e.target.value)}
+            className="w-full text-center py-3 border-2 border-gray-300 rounded-lg focus:outline-none focus:border-blue-500 transition-colors"
+            placeholder="Benutzername"
+            autoComplete="username"
+            required
+          />
           <input
             type="password"
             inputMode="numeric"
@@ -31,7 +41,8 @@ export const Login: React.FC<LoginProps> = ({ onLogin }) => {
             className="w-full text-center text-3xl tracking-widest py-3 border-2 border-gray-300 rounded-lg focus:outline-none focus:border-blue-500 transition-colors"
             placeholder="••••"
             maxLength={4}
-            autoFocus
+            autoComplete="current-password"
+            required
           />
           <button
             type="submit"

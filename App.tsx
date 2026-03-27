@@ -14,8 +14,8 @@ const App: React.FC = () => {
   const { role, login, logout, isLoading } = useAuth();
   const [currentView, setCurrentView] = useState<'dashboard' | 'rankings' | 'startlist' | 'certificates'>('dashboard');
 
-  const handleLogin = async (pin: string) => {
-    const success = await login(pin);
+  const handleLogin = async (username: string, pin: string) => {
+    const success = await login(username, pin);
     if (!success) {
       alert("Anmeldung fehlgeschlagen.");
     }
