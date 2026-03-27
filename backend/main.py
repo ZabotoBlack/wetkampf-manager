@@ -2,15 +2,29 @@ from fastapi import FastAPI, HTTPException, Depends, status
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 from sqlalchemy.orm import sessionmaker, selectinload
 from sqlalchemy.future import select
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 from typing import List, Optional
 from datetime import timedelta
+import os
 import models
 from auth import create_access_token, get_user_permissions, ACCESS_TOKEN_EXPIRE_MINUTES, RequirePermission, oauth2_scheme, SECRET_KEY, ALGORITHM
 import jwt
 
 # --- Config ---
-DATABASE_URL = "postgresql+asyncpg://turnier:secure_password@db/turnier"
+# Prefer a full DATABASE_URL from environment/secret store.
+DATABASE_URL = os.getenv("DATABASE_URL")
+if not DATABASE_URL:
+    # Dev-only fallback: no embedded real secret; set DB_PASSWORD in env when needed.
+    db_user = os.getenv("DB_USER", "turnier")
+    db_password = os.getenv("DB_PASSWORD", "")
+    db_host = os.getenv("DB_HOST", "localhost")
+    db_port = os.getenv("DB_PORT", "5432")
+    db_name = os.getenv("DB_NAME", "turnier")
+
+    if db_password:
+        DATABASE_URL = f"postgresql+asyncpg://{db_user}:{db_password}@{db_host}:{db_port}/{db_name}"
+    else:
+        DATABASE_URL = f"postgresql+asyncpg://{db_user}@{db_host}:{db_port}/{db_name}"
 
 app = FastAPI(title="Turnwettkampf-Manager API")
 
@@ -66,28 +80,24 @@ class Token(BaseModel):
 class UserOut(BaseModel):
     id: int
     role: str
-    class Config:
-        orm_mode = True
+    model_config = ConfigDict(from_attributes=True)
 
 class CompetitionOut(BaseModel):
     id: int
     name: str
-    class Config:
-        orm_mode = True
+    model_config = ConfigDict(from_attributes=True)
 
 class ClubOut(BaseModel):
     id: int
     name: str
-    class Config:
-        orm_mode = True
+    model_config = ConfigDict(from_attributes=True)
 
 class TeamOut(BaseModel):
     id: int
     name: str
     club_id: int
     competition_id: int
-    class Config:
-        orm_mode = True
+    model_config = ConfigDict(from_attributes=True)
 
 class GymnastOut(BaseModel):
     id: int
@@ -97,8 +107,7 @@ class GymnastOut(BaseModel):
     birth_year: Optional[int] = None
     license_number: Optional[str] = None
     competition_class: Optional[str] = None
-    class Config:
-        orm_mode = True
+    model_config = ConfigDict(from_attributes=True)
 
 class RoleCreate(BaseModel):
     name: str
@@ -116,14 +125,12 @@ class UserContextRoleCreate(BaseModel):
 class RoleOut(BaseModel):
     id: int
     name: str
-    class Config:
-        orm_mode = True
+    model_config = ConfigDict(from_attributes=True)
 
 class PermissionOut(BaseModel):
     id: int
     name: str
-    class Config:
-        orm_mode = True
+    model_config = ConfigDict(from_attributes=True)
 
 class UserContextRoleOut(BaseModel):
     id: int
@@ -132,8 +139,7 @@ class UserContextRoleOut(BaseModel):
     club_id: Optional[int] = None
     competition_id: Optional[int] = None
     apparatus: Optional[str] = None
-    class Config:
-        orm_mode = True
+    model_config = ConfigDict(from_attributes=True)
 
 class ScoreOut(BaseModel):
     id: int
@@ -144,8 +150,7 @@ class ScoreOut(BaseModel):
     neutral_deductions: float
     final_score: float
     judge_id: Optional[int] = None
-    class Config:
-        orm_mode = True
+    model_config = ConfigDict(from_attributes=True)
 
 # --- Endpoints ---
 
@@ -162,6 +167,27 @@ async def login(auth: AuthLogin, db: AsyncSession = Depends(get_db)):
             user_id = 0
             username = "demo_user"
             role_name = "ADMIN" if auth.pin == "9999" else "JUDGE" if auth.pin == "1234" else "COACH"
+
+            demo_permissions_by_role = {
+                "ADMIN": [
+                    "manage:squads",
+                    "submit:score",
+                    "manage:gymnasts",
+                    "manage:competitions",
+                    "manage:clubs",
+                    "manage:teams",
+                    "manage:users",
+                    "manage:roles"
+                ],
+                "JUDGE": [
+                    "submit:score"
+                ],
+                "COACH": [
+                    "manage:squads",
+                    "manage:gymnasts",
+                    "manage:teams"
+                ]
+            }
             
             # Create a mock permission payload
             permissions = [{
@@ -169,7 +195,7 @@ async def login(auth: AuthLogin, db: AsyncSession = Depends(get_db)):
                 "club_id": None,
                 "competition_id": None,
                 "apparatus": None,
-                "permissions": ["manage:squads", "submit:score", "manage:gymnasts", "manage:competitions", "manage:clubs", "manage:teams", "manage:users", "manage:roles"] # Mock permissions
+                "permissions": demo_permissions_by_role[role_name]
             }]
             
             access_token_expires = timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
@@ -384,8 +410,20 @@ async def submit_score(score: ScoreSubmit, db: AsyncSession = Depends(get_db), t
     # Note: In a real implementation, we would call backend.scoring logic here
     final = score.d_note + score.e_note - score.neutral
     
-    # Resolve Judge from token
-    judge_id = int(token_payload.get("sub")) if token_payload.get("sub") else None
+    # Resolve judge from token only when it points to a real persisted user.
+    judge_id = None
+    judge_sub = token_payload.get("sub")
+    if judge_sub is not None:
+        try:
+            candidate_judge_id = int(judge_sub)
+            if candidate_judge_id > 0:
+                user_exists = await db.execute(
+                    select(models.User.id).where(models.User.id == candidate_judge_id)
+                )
+                if user_exists.scalar_one_or_none() is not None:
+                    judge_id = candidate_judge_id
+        except (TypeError, ValueError):
+            judge_id = None
 
     new_score = models.Score(
         gymnast_id=score.gymnast_id,
