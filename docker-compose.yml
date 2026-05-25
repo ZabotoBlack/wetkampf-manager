@@ -1,39 +1,51 @@
-version: '3.8'
-
 services:
-  db:
-    image: postgres:15-alpine
-    environment:
-      POSTGRES_USER: turnier
-      POSTGRES_PASSWORD: secure_password
-      POSTGRES_DB: turnier
-    volumes:
-      - postgres_data:/var/lib/postgresql/data
-    networks:
-      - turnier-net
-
-  backend:
-    build: ./backend
-    command: uvicorn main:app --host 0.0.0.0 --port 8000
-    environment:
-      DATABASE_URL: postgresql+asyncpg://turnier:secure_password@db/turnier
-    depends_on:
-      - db
-    networks:
-      - turnier-net
-
-  frontend:
-    build: .
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
     ports:
       - "80:80"
+      - "443:443"
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:-:80}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
     depends_on:
-      - backend
-    networks:
-      - turnier-net
+      app:
+        condition: service_healthy
 
-networks:
-  turnier-net:
-    driver: bridge
+  app:
+    build:
+      context: .
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+    volumes:
+      - app_media:/app/media
+    depends_on:
+      db:
+        condition: service_healthy
+    mem_limit: 1g
+    expose:
+      - "8000"
+
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    env_file: .env
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    # Backups: use host cron with `docker compose exec db pg_dump ...`. See README.
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
 
 volumes:
   postgres_data:
+  app_media:
+  caddy_data:
+  caddy_config:

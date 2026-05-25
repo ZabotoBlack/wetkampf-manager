@@ -1,5 +1,6 @@
 import React, { createContext, useState, useEffect, useContext } from 'react';
 import { UserRole } from '../types';
+import { api, ensureCsrf } from '../services/apiClient';
 
 interface PermissionContext {
   role: string;
@@ -18,113 +19,68 @@ interface User {
 interface AuthContextType {
   user: User | null;
   role: UserRole | null;
-  token: string | null;
   login: (pin: string) => Promise<boolean>;
-  logout: () => void;
+  logout: () => Promise<void>;
   hasPermission: (permission: string, apparatus?: string) => boolean;
   isLoading: boolean;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
+const deriveRole = (perms: PermissionContext[]): UserRole | null => {
+  if (perms.some(p => p.role === 'ADMIN')) return UserRole.ADMIN;
+  if (perms.some(p => p.role === 'JUDGE')) return UserRole.JUDGE;
+  if (perms.some(p => p.role === 'COACH')) return UserRole.COACH;
+  return null;
+};
+
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<User | null>(null);
   const [role, setRole] = useState<UserRole | null>(null);
-  const [token, setToken] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
-    const storedToken = localStorage.getItem('jwt_token');
-    if (storedToken) {
-      setToken(storedToken);
-      checkAuth(storedToken);
-    } else {
-      setIsLoading(false);
-    }
+    (async () => {
+      try {
+        await ensureCsrf();
+        const response = await api('/api/auth/me');
+        if (response.ok) {
+          const data = await response.json();
+          setUser(data);
+          setRole(deriveRole(data.permissions));
+        }
+      } catch (err) {
+        console.error('Auth check failed:', err);
+      } finally {
+        setIsLoading(false);
+      }
+    })();
   }, []);
 
-  const checkAuth = async (jwtToken: string) => {
-    try {
-      const response = await fetch('/auth/me', {
-        headers: {
-          'Authorization': `Bearer ${jwtToken}`
-        }
-      });
-      if (response.ok) {
-        const data = await response.json();
-        setUser({
-          user_id: data.user_id,
-          username: data.username,
-          permissions: data.permissions
-        });
-        
-        // Determine primary role for UI purposes
-        if (data.permissions.some((p: any) => p.role === 'ADMIN')) {
-          setRole(UserRole.ADMIN);
-        } else if (data.permissions.some((p: any) => p.role === 'JUDGE')) {
-          setRole(UserRole.JUDGE);
-        } else if (data.permissions.some((p: any) => p.role === 'COACH')) {
-          setRole(UserRole.COACH);
-        }
-      } else {
-        logout();
-      }
-    } catch (error) {
-      console.error("Auth check failed:", error);
-      logout();
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
   const login = async (pin: string): Promise<boolean> => {
-    try {
-      const response = await fetch('/auth/login', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({ pin })
-      });
-
-      if (response.ok) {
-        const data = await response.json();
-        setToken(data.access_token);
-        localStorage.setItem('jwt_token', data.access_token);
-        
-        setUser({
-          user_id: data.user_id,
-          username: data.username,
-          permissions: data.permissions
-        });
-
-        // Determine primary role
-        if (data.permissions.some((p: any) => p.role === 'ADMIN')) {
-          setRole(UserRole.ADMIN);
-        } else if (data.permissions.some((p: any) => p.role === 'JUDGE')) {
-          setRole(UserRole.JUDGE);
-        } else if (data.permissions.some((p: any) => p.role === 'COACH')) {
-          setRole(UserRole.COACH);
-        }
-        return true;
-      }
-      return false;
-    } catch (error) {
-      console.error("Login failed:", error);
-      return false;
-    }
+    await ensureCsrf();
+    const response = await api('/api/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ pin }),
+    });
+    if (!response.ok) return false;
+    const data = await response.json();
+    setUser(data);
+    setRole(deriveRole(data.permissions));
+    return true;
   };
 
-  const logout = () => {
-    setUser(null);
-    setRole(null);
-    setToken(null);
-    localStorage.removeItem('jwt_token');
+  const logout = async (): Promise<void> => {
+    try {
+      await api('/api/auth/logout', { method: 'POST' });
+    } finally {
+      setUser(null);
+      setRole(null);
+    }
   };
 
   const hasPermission = (permission: string, apparatus?: string): boolean => {
     if (!user) return false;
-    
     for (const ctx of user.permissions) {
       if (ctx.permissions.includes(permission)) {
         if (!apparatus || !ctx.apparatus || ctx.apparatus === apparatus) {
@@ -136,7 +92,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   return (
-    <AuthContext.Provider value={{ user, role, token, login, logout, hasPermission, isLoading }}>
+    <AuthContext.Provider value={{ user, role, login, logout, hasPermission, isLoading }}>
       {children}
     </AuthContext.Provider>
   );

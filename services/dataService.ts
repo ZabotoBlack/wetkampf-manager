@@ -1,329 +1,222 @@
 import { Gymnast, Score, Team, Squad } from '../types';
-import { MOCK_GYMNASTS, MOCK_SCORES, MOCK_TEAMS } from './mockData';
+import { api } from './apiClient';
 
-// Helper to get auth headers
-const getAuthHeaders = () => {
-  const token = localStorage.getItem('jwt_token');
-  return {
-    'Content-Type': 'application/json',
-    ...(token ? { 'Authorization': `Bearer ${token}` } : {})
-  };
-};
+async function jsonOrThrow(res: Response, msg: string) {
+  if (!res.ok) {
+    let detail = msg;
+    try {
+      const data = await res.json();
+      detail = data.detail || JSON.stringify(data);
+    } catch { /* ignore */ }
+    throw new Error(detail);
+  }
+  return res.json();
+}
 
-let scores: Score[] = [...MOCK_SCORES];
-let teams: Team[] = [...MOCK_TEAMS];
-let gymnasts: Gymnast[] = [...MOCK_GYMNASTS];
-let squads: Squad[] = [
-  { id: 'sq1', name: 'Riege 1', startingApparatus: 'Boden' },
-  { id: 'sq2', name: 'Riege 2', startingApparatus: 'Sprung' }
-];
+// ---------- Squads ----------
 
 export const getSquads = async (): Promise<Squad[]> => {
-  return Promise.resolve(squads);
+  const data = await jsonOrThrow(await api('/api/squads/'), 'Failed to fetch squads');
+  return data.map((s: any) => ({
+    id: s.id.toString(),
+    name: s.name,
+    startingApparatus: s.starting_apparatus,
+  }));
 };
 
-export const createSquad = async (name: string, startingApparatus: string): Promise<Squad> => {
-  const newSquad: Squad = {
-    id: Math.random().toString(36).substr(2, 9),
-    name,
-    startingApparatus
+export const createSquad = async (
+  name: string,
+  startingApparatus: string,
+  competitionId: number,
+): Promise<Squad> => {
+  const data = await jsonOrThrow(
+    await api('/api/squads/', {
+      method: 'POST',
+      body: JSON.stringify({
+        name,
+        starting_apparatus: startingApparatus,
+        competition: competitionId,
+      }),
+    }),
+    'Failed to create squad',
+  );
+  return {
+    id: data.id.toString(),
+    name: data.name,
+    startingApparatus: data.starting_apparatus,
   };
-  squads.push(newSquad);
-  return Promise.resolve(newSquad);
 };
 
-export const assignGymnastToSquad = async (gymnastId: string, squadId: string): Promise<void> => {
-  const gymnast = gymnasts.find(g => g.id === gymnastId);
-  if (gymnast) {
-    gymnast.squadId = squadId;
-  }
-  return Promise.resolve();
+export const assignGymnastToSquad = async (
+  gymnastId: string,
+  squadId: string,
+): Promise<void> => {
+  await jsonOrThrow(
+    await api(`/api/gymnasts/${gymnastId}/`, {
+      method: 'PATCH',
+      body: JSON.stringify({ squad: parseInt(squadId, 10) }),
+    }),
+    'Failed to assign gymnast to squad',
+  );
 };
+
+// ---------- Gymnasts / Teams / Scores ----------
 
 export const getGymnasts = async (): Promise<Gymnast[]> => {
-  try {
-    const response = await fetch('/gymnasts', { headers: getAuthHeaders() });
-    if (response.ok) {
-      const data = await response.json();
-      // Map backend model to frontend model
-      return data.map((g: any) => ({
-        id: g.id.toString(),
-        name: g.name,
-        gender: g.gender,
-        teamId: g.team_id.toString(),
-        club: 'Unknown', // Need to fetch club
-        birthYear: g.birth_year,
-        licenseNumber: g.license_number,
-        competitionClass: g.competition_class
-      }));
-    }
-  } catch (e) {
-    console.error("Failed to fetch gymnasts, falling back to mock", e);
-  }
-  return Promise.resolve(gymnasts);
+  const data = await jsonOrThrow(await api('/api/gymnasts/'), 'Failed to fetch gymnasts');
+  return data.map((g: any) => ({
+    id: g.id.toString(),
+    name: g.name,
+    gender: g.gender,
+    teamId: g.team.toString(),
+    club: '',
+    birthYear: g.birth_year ?? undefined,
+    licenseNumber: g.license_number ?? undefined,
+    competitionClass: g.competition_class ?? undefined,
+    squadId: g.squad ? g.squad.toString() : undefined,
+  }));
 };
 
 export const getTeams = async (): Promise<Team[]> => {
-  try {
-    const response = await fetch('/teams', { headers: getAuthHeaders() });
-    if (response.ok) {
-      const data = await response.json();
-      return data.map((t: any) => ({
-        id: t.id.toString(),
-        name: t.name,
-        club: t.club_id.toString(),
-        gymnastIds: [] // Would need to fetch gymnasts for this team
-      }));
-    }
-  } catch (e) {
-    console.error("Failed to fetch teams, falling back to mock", e);
-  }
-  return Promise.resolve(teams);
+  const data = await jsonOrThrow(await api('/api/teams/'), 'Failed to fetch teams');
+  return data.map((t: any) => ({
+    id: t.id.toString(),
+    name: t.name,
+    club: t.club.toString(),
+    gymnastIds: [],
+  }));
 };
 
 export const getScores = async (): Promise<Score[]> => {
-  try {
-    const response = await fetch('/scores', { headers: getAuthHeaders() });
-    if (response.ok) {
-      const data = await response.json();
-      return data.map((s: any) => ({
-        id: s.id.toString(),
-        gymnastId: s.gymnast_id.toString(),
-        apparatus: s.apparatus,
-        dNote: s.d_note,
-        eNote: s.e_note,
-        neutralDeductions: s.neutral_deductions,
-        finalScore: s.final_score,
-        timestamp: Date.now() // Backend doesn't have timestamp yet
-      }));
-    }
-  } catch (e) {
-    console.error("Failed to fetch scores, falling back to mock", e);
-  }
-  return Promise.resolve(scores);
+  const data = await jsonOrThrow(await api('/api/scores/'), 'Failed to fetch scores');
+  return data.map((s: any) => ({
+    id: s.id.toString(),
+    gymnastId: s.gymnast.toString(),
+    apparatus: s.apparatus,
+    dNote: Number(s.d_note),
+    eNote: Number(s.e_note),
+    neutralDeductions: Number(s.neutral_deductions),
+    finalScore: Number(s.final_score),
+    timestamp: s.timestamp ? Date.parse(s.timestamp) : Date.now(),
+  }));
 };
 
 export const submitScore = async (newScore: Score): Promise<void> => {
-  try {
-    const response = await fetch('/scores', {
+  await jsonOrThrow(
+    await api('/api/scores/', {
       method: 'POST',
-      headers: getAuthHeaders(),
       body: JSON.stringify({
-        gymnast_id: parseInt(newScore.gymnastId),
+        gymnast: parseInt(newScore.gymnastId, 10),
         apparatus: newScore.apparatus,
         d_note: newScore.dNote,
         e_note: newScore.eNote,
-        neutral: newScore.neutralDeductions
-      })
-    });
-    
-    if (!response.ok) {
-      const errorData = await response.json();
-      throw new Error(errorData.detail || 'Failed to submit score');
-    }
-    
-    // Also update local mock state for immediate UI updates if backend fails later
-    scores = [...scores.filter(s => !(s.gymnastId === newScore.gymnastId && s.apparatus === newScore.apparatus)), newScore];
-    return Promise.resolve();
-  } catch (e) {
-    console.error("Failed to submit score to backend, falling back to mock", e);
-    scores = [...scores.filter(s => !(s.gymnastId === newScore.gymnastId && s.apparatus === newScore.apparatus)), newScore];
-    return Promise.resolve();
-  }
+        neutral_deductions: newScore.neutralDeductions,
+      }),
+    }),
+    'Failed to submit score',
+  );
 };
 
-export const getRankings = async (topN: number) => {
-  // Fetch latest data
-  const currentScores = await getScores();
-  const currentGymnasts = await getGymnasts();
+// ---------- Rankings ----------
 
-  // Logic to calculate rankings
-  // 1. Group scores by gymnast
-  const gymnastScores: Record<string, number> = {};
-  currentScores.forEach(s => {
-    if (!gymnastScores[s.gymnastId]) gymnastScores[s.gymnastId] = 0;
-    gymnastScores[s.gymnastId] += s.finalScore;
-  });
-
-  // 2. Map to ranking objects
-  const rankingList = currentGymnasts.map(g => ({
-    ...g,
-    totalScore: gymnastScores[g.id] || 0
-  })).sort((a, b) => b.totalScore - a.totalScore);
-
-  return rankingList;
+export const getRankings = async (_topN: number) => {
+  const data = await jsonOrThrow(
+    await api('/api/rankings/individual'),
+    'Failed to fetch individual rankings',
+  );
+  return data.map((r: any) => ({
+    id: r.id.toString(),
+    name: r.name,
+    gender: r.gender,
+    teamId: r.team_id?.toString(),
+    club: '',
+    totalScore: r.total_score,
+  }));
 };
 
 export const getTeamRankings = async (topN: number) => {
-  // Fetch latest data
-  const currentScores = await getScores();
-  const currentGymnasts = await getGymnasts();
-  const currentTeams = await getTeams();
-
-  // Team Ranking: Sum of Top N scores PER APPARATUS per team
-  
-  // 1. Group scores by team and apparatus
-  // teamId -> apparatus -> array of scores
-  const teamApparatusScores: Record<string, Record<string, number[]>> = {};
-  
-  currentTeams.forEach(t => {
-    teamApparatusScores[t.id] = {};
-  });
-
-  currentScores.forEach(s => {
-    const gymnast = currentGymnasts.find(g => g.id === s.gymnastId);
-    if (!gymnast) return;
-    
-    const teamId = gymnast.teamId;
-    if (!teamApparatusScores[teamId]) {
-      teamApparatusScores[teamId] = {};
-    }
-    if (!teamApparatusScores[teamId][s.apparatus]) {
-      teamApparatusScores[teamId][s.apparatus] = [];
-    }
-    
-    teamApparatusScores[teamId][s.apparatus].push(s.finalScore);
-  });
-
-  // 2. Calculate total team score
-  const teamResults = currentTeams.map(team => {
-    let totalTeamScore = 0;
-    const apparatusScores = teamApparatusScores[team.id] || {};
-    
-    // For each apparatus, sort scores desc, take top N, and sum
-    Object.keys(apparatusScores).forEach(app => {
-      const sortedScores = apparatusScores[app].sort((a, b) => b - a);
-      const topScores = sortedScores.slice(0, topN);
-      const appSum = topScores.reduce((sum, val) => sum + val, 0);
-      totalTeamScore += appSum;
-    });
-
-    return {
-      ...team,
-      totalScore: totalTeamScore
-    };
-  }).sort((a, b) => b.totalScore - a.totalScore);
-
-  return teamResults;
+  const data = await jsonOrThrow(
+    await api(`/api/rankings/team?top_n=${topN}`),
+    'Failed to fetch team rankings',
+  );
+  return data.map((t: any) => ({
+    id: t.id.toString(),
+    name: t.name,
+    club: t.club_id?.toString() ?? '',
+    gymnastIds: [],
+    totalScore: t.total_score,
+  }));
 };
 
-// Admin Functions
+// ---------- Admin ----------
+
 export const createCompetition = async (name: string): Promise<void> => {
-  try {
-    const response = await fetch('/competitions', {
+  await jsonOrThrow(
+    await api('/api/competitions/', {
       method: 'POST',
-      headers: getAuthHeaders(),
-      body: JSON.stringify({ name })
-    });
-    if (!response.ok) {
-      const errorData = await response.json();
-      throw new Error(errorData.detail || 'Failed to create competition');
-    }
-  } catch (e) {
-    console.error("Failed to create competition", e);
-    throw e;
-  }
+      body: JSON.stringify({ name }),
+    }),
+    'Failed to create competition',
+  );
 };
 
-export const createTeam = async (name: string, club: string): Promise<Team> => {
-  try {
-    // First, ensure club exists or create it. For simplicity, we just pass club_id = 1 for now,
-    // or we'd need a club creation endpoint call here.
-    // Assuming club is a string name, we might need to create it first.
-    // Let's just pass a dummy club_id and competition_id for now as the backend requires them.
-    const response = await fetch('/teams', {
+export const createTeam = async (
+  name: string,
+  clubId: number,
+  competitionId: number,
+): Promise<Team> => {
+  const data = await jsonOrThrow(
+    await api('/api/teams/', {
       method: 'POST',
-      headers: getAuthHeaders(),
-      body: JSON.stringify({ 
-        name,
-        club_id: 1, // Mock
-        competition_id: 1 // Mock
-      })
-    });
-    
-    if (response.ok) {
-      const data = await response.json();
-      return {
-        id: data.id.toString(),
-        name: data.name,
-        club: club, // Keep the string name for frontend
-        gymnastIds: []
-      };
-    } else {
-      const errorData = await response.json();
-      throw new Error(errorData.detail || 'Failed to create team');
-    }
-  } catch (e) {
-    console.error("Failed to create team", e);
-    // Fallback to mock
-    const newTeam: Team = {
-      id: Math.random().toString(36).substr(2, 9),
-      name,
-      club,
-      gymnastIds: []
-    };
-    teams.push(newTeam);
-    return Promise.resolve(newTeam);
-  }
+      body: JSON.stringify({ name, club: clubId, competition: competitionId }),
+    }),
+    'Failed to create team',
+  );
+  return {
+    id: data.id.toString(),
+    name: data.name,
+    club: data.club.toString(),
+    gymnastIds: [],
+  };
 };
 
 export const createGymnast = async (gymnast: Omit<Gymnast, 'id'>): Promise<Gymnast> => {
-  try {
-    const response = await fetch('/gymnasts', {
+  const data = await jsonOrThrow(
+    await api('/api/gymnasts/', {
       method: 'POST',
-      headers: getAuthHeaders(),
       body: JSON.stringify({
         name: gymnast.name,
         gender: gymnast.gender,
-        team_id: parseInt(gymnast.teamId),
-        birth_year: gymnast.birthYear,
-        license_number: gymnast.licenseNumber,
-        competition_class: gymnast.competitionClass
-      })
-    });
-    
-    if (response.ok) {
-      const data = await response.json();
-      return {
-        id: data.id.toString(),
-        name: data.name,
-        gender: data.gender,
-        teamId: data.team_id.toString(),
-        club: gymnast.club,
-        birthYear: data.birth_year,
-        licenseNumber: data.license_number,
-        competitionClass: data.competition_class
-      };
-    } else {
-      const errorData = await response.json();
-      throw new Error(errorData.detail || 'Failed to create gymnast');
-    }
-  } catch (e) {
-    console.error("Failed to create gymnast", e);
-    // Fallback to mock
-    const newGymnast: Gymnast = {
-      ...gymnast,
-      id: Math.random().toString(36).substr(2, 9)
-    };
-    gymnasts.push(newGymnast);
-    
-    // Add to team
-    const team = teams.find(t => t.id === gymnast.teamId);
-    if (team) {
-      team.gymnastIds.push(newGymnast.id);
-    }
-    
-    return Promise.resolve(newGymnast);
-  }
+        team: parseInt(gymnast.teamId, 10),
+        birth_year: gymnast.birthYear ?? null,
+        license_number: gymnast.licenseNumber ?? null,
+        competition_class: gymnast.competitionClass ?? null,
+      }),
+    }),
+    'Failed to create gymnast',
+  );
+  return {
+    id: data.id.toString(),
+    name: data.name,
+    gender: data.gender,
+    teamId: data.team.toString(),
+    club: gymnast.club,
+    birthYear: data.birth_year ?? undefined,
+    licenseNumber: data.license_number ?? undefined,
+    competitionClass: data.competition_class ?? undefined,
+  };
 };
 
-export const importData = async (file: File): Promise<void> => {
-  console.log('Importing file:', file.name);
-  return new Promise(resolve => setTimeout(resolve, 1000));
+export const importData = async (_file: File): Promise<void> => {
+  // Roster import is handled in /admin/ via django-import-export.
+  throw new Error('Bulk import is available via the Django admin UI (django-import-export).');
 };
 
 export const resetAllScores = async (): Promise<void> => {
-  console.log('Resetting all scores');
-  scores = []; // Clear the local mock store
-  return Promise.resolve();
+  const scores = await jsonOrThrow(await api('/api/scores/'), 'Failed to list scores');
+  await Promise.all(
+    scores.map((s: any) =>
+      api(`/api/scores/${s.id}/`, { method: 'DELETE' }),
+    ),
+  );
 };

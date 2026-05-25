@@ -1,0 +1,16 @@
+node_modules
+dist
+.git
+.gitignore
+.env
+.env.*
+*.md
+.vscode
+.idea
+.DS_Store
+__pycache__
+*.pyc
+.pytest_cache
+.venv
+venv
+backups

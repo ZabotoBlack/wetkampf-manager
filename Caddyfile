@@ -1,0 +1,16 @@
+# SITE_ADDRESS controls TLS:
+#   `:80`           → HTTP only (local dev)
+#   `example.com`   → auto-HTTPS via Let's Encrypt
+{$SITE_ADDRESS::80} {
+    encode gzip zstd
+
+    reverse_proxy app:8000 {
+        header_up X-Forwarded-Proto {scheme}
+        header_up X-Forwarded-Host {host}
+    }
+
+    log {
+        output stdout
+        format json
+    }
+}

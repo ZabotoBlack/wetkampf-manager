@@ -7,12 +7,13 @@ yarn-error.log*
 pnpm-debug.log*
 lerna-debug.log*
 
+# Node / Vite
 node_modules
 dist
 dist-ssr
 *.local
 
-# Editor directories and files
+# Editors
 .vscode/*
 !.vscode/extensions.json
 .idea
@@ -22,3 +23,21 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Env / secrets
+.env
+.env.*
+!.env.example
+
+# Python / Django
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+venv/
+backend/staticfiles/
+backend/frontend_dist/
+backend/build.sqlite3
+
+# Backups (host-mounted WAL + dumps)
+backups/

@@ -22,7 +22,7 @@ const App: React.FC = () => {
   };
 
   const handleLogout = () => {
-    logout();
+    void logout();
   };
 
   if (isLoading) {
