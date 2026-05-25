@@ -73,7 +73,7 @@ Run the backend separately (e.g. `cd backend && DJANGO_SECRET_KEY=dev DATABASE_U
 Postgres WAL is archived to `./backups/wal/` (host-mounted). For point-in-time dumps:
 
 ```bash
-docker compose exec db pg_dump -U "$POSTGRES_USER" "$POSTGRES_DB" \
+docker compose exec -T db sh -lc 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB"' \
   | gzip > backups/dump-$(date +%Y%m%d-%H%M%S).sql.gz
 ```
 

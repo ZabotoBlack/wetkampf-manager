@@ -17,6 +17,9 @@ ENV PYTHONUNBUFFERED=1 \
     PIP_NO_CACHE_DIR=1 \
     DJANGO_SETTINGS_MODULE=config.settings
 
+RUN groupadd --system appgroup \
+    && useradd --system --gid appgroup --home-dir /app --create-home appuser
+
 WORKDIR /app
 
 COPY backend/requirements.txt ./
@@ -30,7 +33,10 @@ RUN DJANGO_SECRET_KEY=collectstatic-build-key \
     DATABASE_URL=sqlite:///tmp/build.sqlite3 \
     python manage.py collectstatic --noinput
 
-RUN chmod +x docker-entrypoint.sh
+RUN chmod +x docker-entrypoint.sh \
+    && chown -R appuser:appgroup /app
+
+USER appuser:appgroup
 
 EXPOSE 8000
 

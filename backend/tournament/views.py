@@ -204,18 +204,25 @@ def individual_rankings(request):
 
 @api_view(["GET"])
 def team_rankings(request):
-    top_n = int(request.query_params.get("top_n", 3))
+    raw_top_n = request.query_params.get("top_n", "3")
+    try:
+        top_n = int(raw_top_n)
+    except (TypeError, ValueError):
+        return Response({"detail": "top_n must be an integer"}, status=400)
+
+    teams = list(models.Team.objects.select_related("club", "competition"))
+    scores_by_team: dict[int, dict[str, list[float]]] = {}
+    for score in (
+        models.Score.objects
+        .select_related("gymnast")
+        .filter(gymnast__team__in=teams)
+    ):
+        team_scores = scores_by_team.setdefault(score.gymnast.team_id, {})
+        team_scores.setdefault(score.apparatus, []).append(float(score.final_score))
+
     teams_data = []
-    for team in models.Team.objects.select_related("club", "competition"):
-        scores_by_apparatus: dict[str, list[float]] = {}
-        for score in (
-            models.Score.objects
-            .filter(gymnast__team=team)
-            .only("apparatus", "final_score")
-        ):
-            scores_by_apparatus.setdefault(score.apparatus, []).append(
-                float(score.final_score)
-            )
+    for team in teams:
+        scores_by_apparatus = scores_by_team.get(team.id, {})
         total = 0.0
         for scores in scores_by_apparatus.values():
             scores.sort(reverse=True)

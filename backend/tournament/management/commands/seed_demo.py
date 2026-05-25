@@ -47,6 +47,8 @@ class Command(BaseCommand):
             )
             if created and is_admin:
                 user.set_password("admin")  # only for Django admin login
+            user.is_staff = is_admin
+            user.is_superuser = is_admin
             user.pin = pin
             user.save()
             UserContextRole.objects.get_or_create(user=user, role=roles[role_name])

@@ -23,4 +23,8 @@ def calculate_lk(d_note: float, e_note: float, neutral: float) -> float:
 def calculate_final(mode: str, d_note: float, e_note: float, neutral: float) -> float:
     if mode == "P_STUFEN":
         return calculate_p_stufen(d_note, neutral)
-    return calculate_lk(d_note, e_note, neutral)
+    if mode == "LK":
+        return calculate_lk(d_note, e_note, neutral)
+    raise ValueError(
+        f"calculate_final received invalid mode {mode!r}; expected calculate_p_stufen/p_stufen or calculate_lk/LK"
+    )

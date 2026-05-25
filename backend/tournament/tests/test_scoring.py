@@ -60,10 +60,9 @@ class TestCalculateFinal:
         result = calculate_final(mode="LK", d_note=4.5, e_note=8.7, neutral=0.3)
         assert result == pytest.approx(12.9)
 
-    def test_unknown_mode_falls_back_to_lk(self):
-        """An unrecognized mode shouldn't silently zero out scores."""
-        result = calculate_final(mode="SOMETHING_NEW", d_note=4.5, e_note=8.7, neutral=0.3)
-        assert result == pytest.approx(12.9)
+    def test_unknown_mode_raises(self):
+        with pytest.raises(ValueError, match="calculate_final.*calculate_p_stufen.*calculate_lk"):
+            calculate_final(mode="SOMETHING_NEW", d_note=4.5, e_note=8.7, neutral=0.3)
 
 
 # ---------- gender / apparatus validation ----------
