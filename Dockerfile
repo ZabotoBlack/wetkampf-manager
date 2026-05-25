@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1.7
 
 # ---- Stage 1: build the React SPA ----
-FROM node:22-alpine AS frontend
+FROM node:24-alpine AS frontend
 WORKDIR /src
 COPY package*.json ./
 RUN if [ -f package-lock.json ]; then npm ci; \
@@ -10,7 +10,7 @@ COPY . .
 RUN npm run build
 
 # ---- Stage 2: Django + SPA in one image ----
-FROM python:3.12-slim
+FROM python:3.13-slim
 
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
@@ -30,6 +30,7 @@ COPY --from=frontend /src/dist ./frontend_dist
 
 # Build-time collectstatic: needs settings importable but not a real DB.
 RUN DJANGO_SECRET_KEY=collectstatic-build-key \
+    DJANGO_ALLOWED_HOSTS=localhost \
     DATABASE_URL=sqlite:///tmp/build.sqlite3 \
     python manage.py collectstatic --noinput
 
