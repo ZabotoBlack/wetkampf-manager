@@ -6,10 +6,11 @@ import re
 import unicodedata
 from dataclasses import dataclass, replace
 from datetime import datetime
-from typing import Callable, Mapping
+from typing import Any, Callable, Mapping, Sequence
 
 from domain.actors import Actor, Role
 from domain.audit import AuditEntry
+from domain.bulk_import import ImportResult, identity, parse_rows
 from domain.competition import Competition, Issue
 from domain.errors import PermissionDenied, RegistrationClosed
 
@@ -135,6 +136,10 @@ class Registration:
         late = self._require_writer(by, club)
         if class_code not in self.competition.classes:
             raise ValueError(f"unknown class {class_code!r}")
+        return self._create_entry(by, club, first_name, last_name, birth_year, class_code, levels, late)
+
+    def _create_entry(self, by: Actor, club: str, first_name: str, last_name: str, birth_year: int,
+                      class_code: str, levels: Mapping[str, str], late: bool) -> Entry:
         entry_id = self._next_id("E")
         entry = Entry(id=entry_id, club=club, first_name=first_name, last_name=last_name,
                       birth_year=birth_year, class_code=class_code, levels=dict(levels), late=late,
@@ -142,6 +147,25 @@ class Registration:
         self._entries[entry_id] = entry
         self._log(by, "add_entry", entry_id)
         return entry
+
+    def import_entries(self, by: Actor, rows: Sequence[Mapping[str, Any]], first_row: int = 2) -> ImportResult:
+        """Bulk registration. Any row error → nothing is imported; known gymnasts are skipped."""
+        actor_club = by.club if by.role is Role.CLUB else None
+        late = self._require_writer(by, actor_club or "")
+        drafts, errors = parse_rows(self.competition, rows, first_row, actor_club)
+        if errors:
+            return ImportResult(created=(), skipped=(), errors=tuple(errors))
+        known = {identity(e.club, e.first_name, e.last_name, e.birth_year) for e in self._entries.values()}
+        created, skipped = [], []
+        for draft in drafts:
+            if draft.key in known:
+                skipped.append(draft.row)
+                continue
+            known.add(draft.key)
+            created.append(self._create_entry(by, draft.club, draft.first_name, draft.last_name,
+                                              draft.birth_year, draft.class_code, draft.levels, late))
+        self._log(by, "import_entries", field="entries", new=len(created))
+        return ImportResult(created=tuple(created), skipped=tuple(skipped), errors=())
 
     def entry(self, entry_id: str) -> Entry:
         return self._entries[entry_id]

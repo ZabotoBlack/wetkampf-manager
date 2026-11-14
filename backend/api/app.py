@@ -34,7 +34,10 @@ from domain.actors import Actor, Role
 from domain.competition import parse_competition
 from domain.errors import InvalidState, PendingRuleError, PermissionDenied, RegistrationClosed
 from domain.registration import MAX_MUSIC_BYTES
+from domain.certificates import CertificateLayout, certificates
 from domain.rotation import build_riegen
+from fileio.certificate_pdf import render_calibration, render_certificates
+from fileio.excel import XLSX_MEDIA_TYPE, entry_template, read_entry_rows, results_workbook
 
 STAFF_ROLES = {
     "organiser": Actor.organiser,
@@ -45,6 +48,8 @@ STAFF_ROLES = {
 STAFF = (Role.ORGANISER, Role.HEAD_JUDGE, Role.APPEALS, Role.SECRETARY)
 MUTATING = {"POST", "PUT", "PATCH", "DELETE"}
 COMPETITION_ID = re.compile(r"^[a-z0-9][a-z0-9-]{2,63}$")
+MAX_IMPORT_BYTES = 5 * 1024 * 1024
+PRINT_ROLES = (Role.ORGANISER, Role.SECRETARY, Role.HEAD_JUDGE)
 AUDIO_TYPES = {"mp3": "audio/mpeg", "wav": "audio/wav", "m4a": "audio/mp4"}
 
 Short = Field(min_length=1, max_length=200)
@@ -668,6 +673,75 @@ def create_api(settings: Settings | None = None) -> FastAPI:
     async def audit(cid: str, eid: str, apparatus: str, actor: Actor = Depends(comp_actor)):
         require(actor, Role.ORGANISER, Role.HEAD_JUDGE, Role.APPEALS)
         return to_json((await st.runtime(cid)).desk.audit_log(entry_id=eid, apparatus=apparatus))
+
+    # ----------------------------------------------------------------- files: import, print, export
+    def _file(content: bytes, media_type: str, filename: str) -> Response:
+        return Response(content, media_type=media_type, headers={
+            "Content-Disposition": f'attachment; filename="{filename}"', "X-Content-Type-Options": "nosniff"})
+
+    def _class_list(classes: str | None) -> list[str] | None:
+        return [c.strip().upper() for c in classes.split(",") if c.strip()] if classes else None
+
+    @api.post(P + "/entries-import")
+    async def import_entries(cid: str, request: Request, actor: Actor = Depends(comp_actor)):
+        declared = request.headers.get("content-length")
+        if declared and declared.isdigit() and int(declared) > MAX_IMPORT_BYTES:
+            raise HTTPException(413, "Excel file larger than 5 MB")
+        content = await request.body()
+        if len(content) > MAX_IMPORT_BYTES:
+            raise HTTPException(413, "Excel file larger than 5 MB")
+        rows, first_row = read_entry_rows(content)
+        result = await run(cid, actor, "import_entries", {"rows": rows, "first_row": first_row})
+        body = to_json(result)
+        if result.errors:
+            return JSONResponse({"detail": "the file has errors; nothing was imported", "code": "IMPORT_ERRORS",
+                                 **body}, status_code=422)
+        return body
+
+    @api.get(P + "/entry-template.xlsx")
+    async def download_template(cid: str, actor: Actor = Depends(comp_actor)):
+        rt = await st.runtime(cid)
+        return _file(entry_template(rt.competition), XLSX_MEDIA_TYPE, f"Anmeldung_{cid}.xlsx")
+
+    @api.get(P + "/certificate-layout")
+    async def get_layout(cid: str, actor: Actor = Depends(comp_actor)):
+        require(actor, *PRINT_ROLES)
+        return (await st.runtime(cid)).certificate_layout.to_dict()
+
+    @api.put(P + "/certificate-layout")
+    async def set_layout(cid: str, request: Request, actor: Actor = Depends(comp_actor)):
+        data = await request.json()
+        if not isinstance(data, dict):
+            raise ValueError("layout must be a JSON object")
+        CertificateLayout.from_dict(data)   # validate before journaling
+        layout = await run(cid, actor, "set_certificate_layout", {"layout": data})
+        return layout.to_dict()
+
+    @api.get(P + "/certificates.pdf")
+    async def print_certificates(cid: str, classes: str | None = Query(None, max_length=500),
+                                 max_place: int | None = Query(None, ge=1, le=100),
+                                 provisional: bool = False, actor: Actor = Depends(comp_actor)):
+        require(actor, *PRINT_ROLES)
+        rt = await st.runtime(cid)
+        certs = certificates(rt.desk, rt.certificate_layout, class_codes=_class_list(classes),
+                             max_place=max_place, allow_provisional=provisional)
+        if not certs:
+            raise HTTPException(404, "no ranked gymnasts for this selection")
+        return _file(render_certificates(certs, rt.certificate_layout), "application/pdf", f"Urkunden_{cid}.pdf")
+
+    @api.get(P + "/certificates-calibration.pdf")
+    async def calibration(cid: str, actor: Actor = Depends(comp_actor)):
+        require(actor, *PRINT_ROLES)
+        rt = await st.runtime(cid)
+        return _file(render_calibration(rt.certificate_layout), "application/pdf", "Urkunden_Probedruck.pdf")
+
+    @api.get(P + "/results.xlsx")
+    async def results_excel(cid: str, classes: str | None = Query(None, max_length=500),
+                            actor: Actor = Depends(comp_actor)):
+        require(actor, *STAFF)
+        rt = await st.runtime(cid)
+        return _file(results_workbook(rt.desk, class_codes=_class_list(classes)), XLSX_MEDIA_TYPE,
+                     f"Ergebnisse_{cid}.xlsx")
 
     # ----------------------------------------------------------------- live & results
     @api.get(P + "/events")

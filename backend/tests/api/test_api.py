@@ -229,3 +229,69 @@ def test_staff_accounts(app_factory):
     assert head("GET", "auth/me").json()["role"] == "head_judge"
     r = head("POST", "staff", json={"username": "someone", "password": "a-long-password", "role": "organiser"})
     assert r.status_code == 403
+
+
+def xlsx(*rows) -> bytes:
+    import io
+    from openpyxl import Workbook
+    wb = Workbook()
+    for row in rows:
+        wb.active.append(list(row))
+    buffer = io.BytesIO()
+    wb.save(buffer)
+    return buffer.getvalue()
+
+
+def test_excel_import_template_and_restart(app_factory):
+    client = app_factory()
+    org, club, anna = setup_competition(client)
+    template = club("GET", f"competitions/{CID}/entry-template.xlsx")
+    assert template.status_code == 200 and template.headers["content-type"].startswith("application/vnd.openxml")
+
+    bad = club("POST", f"competitions/{CID}/entries-import",
+               content=xlsx(("Vorname", "Nachname", "Jahrgang", "Wettkampfklasse"), ("Berta", "Brandl", 2015, "W99")))
+    assert bad.status_code == 422 and bad.json()["errors"][0]["column"] == "Wettkampfklasse"
+    assert club("POST", f"competitions/{CID}/entries-import", content=b"not excel").status_code == 422
+
+    ok = club("POST", f"competitions/{CID}/entries-import", content=xlsx(
+        ("Vorname", "Nachname", "Jahrgang", "Wettkampfklasse"),
+        ("Anna", "Albrecht", 2015, "W26"),        # already registered → skipped
+        ("Clara", "Christl", 2012, "WK35")))
+    assert ok.status_code == 200, ok.text
+    assert ok.json()["skipped"] == [2] and [e["last_name"] for e in ok.json()["created"]] == ["Christl"]
+
+    app_factory.stop(client)
+    client = app_factory()
+    org.client = client
+    assert [e["last_name"] for e in org("GET", f"competitions/{CID}/entries").json()] == ["Albrecht", "Christl"]
+
+
+def test_certificates_and_results_excel(app_factory):
+    import io
+    from openpyxl import load_workbook
+    client = app_factory()
+    org, club, anna = setup_competition(client)
+    _, _, seats = balken_panel(client, org, [anna["id"]])
+    perf = f"competitions/{CID}/performances/{anna['id']}/Balken"
+    seats["D1"]("POST", perf + "/e-marks", json={"deduction": "1.0"})
+    seats["D2"]("POST", perf + "/e-marks", json={"deduction": "1.4"})
+    seats["D1"]("POST", perf + "/confirm")
+
+    layout = {"fields": {"name": {"x_mm": "105", "y_mm": "140", "size_pt": 24, "align": "center"},
+                         "platz": {"x_mm": "105", "y_mm": "180", "size_pt": 20, "align": "center"}}}
+    assert org("PUT", f"competitions/{CID}/certificate-layout", json=layout).status_code == 200
+    assert org("GET", f"competitions/{CID}/certificate-layout").json()["fields"]["platz"]["y_mm"] == "180"
+    bad = org("PUT", f"competitions/{CID}/certificate-layout", json={"fields": {"name": {"x_mm": "999", "y_mm": "1"}}})
+    assert bad.status_code == 422
+
+    # only Balken is judged → results are provisional
+    assert org("GET", f"competitions/{CID}/certificates.pdf").status_code == 409
+    pdf = org("GET", f"competitions/{CID}/certificates.pdf?provisional=true&classes=w26")
+    assert pdf.status_code == 200 and pdf.content.startswith(b"%PDF")
+    assert org("GET", f"competitions/{CID}/certificates-calibration.pdf").content.startswith(b"%PDF")
+    assert club("GET", f"competitions/{CID}/certificates.pdf?provisional=true").status_code == 403
+
+    excel = org("GET", f"competitions/{CID}/results.xlsx")
+    sheet = load_workbook(io.BytesIO(excel.content))["W26"]
+    assert [c.value for c in sheet[2]][2:4] == ["Anna", "Albrecht"]
+    assert club("GET", f"competitions/{CID}/results.xlsx").status_code == 403

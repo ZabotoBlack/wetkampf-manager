@@ -20,14 +20,16 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from api.db import BlobRow, CompetitionRow, JournalRow, utcnow
 from domain.actors import Actor, Role
+from domain.certificates import DEFAULT_LAYOUT, CertificateLayout
 from domain.competition import parse_competition
 from domain.judging import JudgingDesk, random_pin, random_session
+from domain.errors import PermissionDenied
 from domain.points import pts
 from domain.registration import Registration
 
 REGISTRATION_COMMANDS = {
     "open", "add_entry", "update_levels", "withdraw", "override_issue", "add_judge",
-    "attach_music", "assign_start_numbers",
+    "attach_music", "assign_start_numbers", "import_entries",
 }
 DESK_COMMANDS = {
     "create_panel", "set_start_order", "issue_pins", "login", "defer", "mark_not_started",
@@ -87,6 +89,7 @@ class Runtime:
             e_tolerance=None if e_tolerance is None else pts(e_tolerance),
             pin_factory=self._pin, session_factory=self._session,
         )
+        self.certificate_layout: CertificateLayout = DEFAULT_LAYOUT
         self.lock = asyncio.Lock()
         self.seq = 0
         self.broken = False
@@ -101,6 +104,11 @@ class Runtime:
     def _apply(self, actor: Actor | None, command: str, args: dict, content: bytes | None) -> Any:
         if command == "login":
             return self.desk.login(**args)
+        if command == "set_certificate_layout":
+            if actor is None or actor.role not in (Role.ORGANISER, Role.SECRETARY):
+                raise PermissionDenied("organiser or secretary only")
+            self.certificate_layout = CertificateLayout.from_dict(args["layout"])
+            return self.certificate_layout
         if command == "attach_music":
             call = {k: v for k, v in args.items() if k != "sha256"}
             return self.registration.attach_music(by=actor, content=content, **call)

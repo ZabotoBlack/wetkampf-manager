@@ -1,6 +1,7 @@
 """Competition configuration (from an Ausschreibung as YAML) and entry checks."""
 from __future__ import annotations
 
+import datetime as dt
 import math
 from dataclasses import dataclass, field
 from decimal import Decimal
@@ -55,6 +56,7 @@ class Competition:
     bars: dict[str, list[str]] = field(default_factory=dict)
     vaults: dict[str, Decimal | None] = field(default_factory=dict)
     titles: dict[str, list[list[str]]] = field(default_factory=dict)
+    date: dt.date | None = None
 
     def find_class(self, program: str, birth_year: int, level: str | None = None) -> str | None:
         for cls in self.classes.values():
@@ -107,6 +109,12 @@ class Competition:
         return title_holders(levels)
 
 
+def _as_date(value) -> dt.date | None:
+    if value is None or isinstance(value, dt.date):
+        return value
+    return dt.date.fromisoformat(str(value))
+
+
 def _yaml_points(value) -> Decimal | None:
     # YAML reads 8.0 as float; str() of such short literals is exact.
     return None if value is None else pts(str(value))
@@ -156,4 +164,5 @@ def parse_competition(text: str) -> Competition:
         bars={k: list(v) for k, v in (raw.get("bars_devices") or {}).items()},
         vaults={k: _yaml_points(v.get("d")) for k, v in (raw.get("vaults") or {}).items()},
         titles=titles,
+        date=_as_date(meta.get("date")),
     )

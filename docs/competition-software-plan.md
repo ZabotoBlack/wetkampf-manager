@@ -245,7 +245,7 @@ The 2026 edition is on 21 Nov 2026 in Untermeitingen (organiser: Landkreis Augsb
 
 1. **Competition setup:** name, date, level (Landkreis/Gau/…), organiser, venue, **ruleset version**, apparatus available.
 2. **Class designer:** WK-Nr, gender, program (P/LK), age range (Jahrgang or AK), min/max level, apparatus list, individual/team, team mode N:M:K, min. entries + merge rule, "Neutral"/außer Konkurrenz flag. Start from **templates** ("STB Mannschaft P w 2025", "Einzel P m AK-Klassen", …) so organisers don't build classes from scratch.
-3. **Registration in the app (club portal):** the organiser opens registration with a deadline. Each club's Meldeverantwortliche logs in through an invite link and enters gymnasts (name, Jahrgang, gender, class, declared levels), **uploads Boden music** (auto-named `Verein_Nachname_Vorname`) and registers judges (area P/LK, license, apparatus they don't want). The organiser sees the live entry count and judge-quota status per club, can add late entries ("vereinzelte Nachmeldungen") and can export a club invoice/fee list. Gymnasts are kept across competitions, so next season's registration is just "tick who starts". CSV import is the fallback.
+3. **Registration in the app (club portal):** the organiser opens registration with a deadline. Each club's Meldeverantwortliche logs in through an invite link and enters gymnasts (name, Jahrgang, gender, class, declared levels), **uploads Boden music** (auto-named `Verein_Nachname_Vorname`) and registers judges (area P/LK, license, apparatus they don't want). The organiser sees the live entry count and judge-quota status per club, can add late entries ("vereinzelte Nachmeldungen") and can export a club invoice/fee list. Gymnasts are kept across competitions, so next season's registration is just "tick who starts". **Bulk import from Excel** (.xlsx with Vorname, Nachname, Jahrgang, Wettkampfklasse; optional Verein and one column per apparatus for the P-levels; downloadable template). A file with any invalid row imports nothing; already registered gymnasts are skipped.
 4. **Eligibility checks** (warnings, D1/Wettkampfleitung can override): Jahrgang fits the class, level within the class range, no P+LK in the same season, team size, missing judge for the club.
 5. **Declared level per apparatus** (P-level or LK) per gymnast, changeable until the start, plus team line-up per apparatus.
 6. **Judges:** list with license level and club. Mark the club's judge obligation as fulfilled or not. **Panel assignment** per apparatus and Durchgang with roles D1/D2/E1–E4.
@@ -283,8 +283,8 @@ Core principle: **each judge enters one number on their own device; the system d
 1. **Rankings** per class: all-around total, apparatus scores. Ties handled according to the configurable tie-break.
 2. **Team ranking** with N:M:K counting, showing which scores counted.
 3. **Qualification list** (top N per class) as an export for the next level.
-4. **Certificates** (Urkunden) per gymnast, with place, class, scores and club logo. Medal list for places 1–3.
-5. **Exports:** result PDFs (per class and overall), CSV/Excel, and later a GymNet/Turnverband format.
+4. **Certificates** (Urkunden) printed onto **pre-printed forms**: only the text (Vorname, Nachname, Verein, Jahrgang, Wettkampfklasse, Platz, Punkte, Wettkampf, Datum) at configurable mm positions, with a calibration page for a test print. All gymnasts or only places 1–N; only from final results unless provisional printing is chosen.
+5. **Exports:** results list as **Excel** (one sheet per class: Platz, Startnummer, Name, Jahrgang, Verein, Klasse, apparatus scores, Gesamt, Status), result PDFs, and later a GymNet/Turnverband format.
 6. **Archive:** the competition is frozen together with the ruleset version used, so it can still be reproduced after rules change.
 
 ---

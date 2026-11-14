@@ -25,3 +25,8 @@ Every approved change to the executable specification (`backend/tests/spec/`) is
 - added: `tests/spec/test_results_flow.py`
 - added: `tests/spec/test_rotation.py`
 - changed: `tests/spec/README.md`
+
+## 2026-11-14: Spec v3: Excel bulk import, certificates on pre-printed forms, results list as Excel; approved 14 Nov 2026
+- added: `tests/spec/test_bulk_import.py`
+- added: `tests/spec/test_certificates.py`
+- added: `tests/spec/test_results_export.py`

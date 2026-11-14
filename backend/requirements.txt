@@ -8,3 +8,6 @@ slowapi==0.1.9
 passlib[bcrypt]==1.7.4
 PyYAML==6.0.2
 aiosqlite==0.21.0
+openpyxl==3.1.5
+fpdf2==2.8.3
+defusedxml==0.7.1
