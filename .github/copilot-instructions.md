@@ -35,3 +35,11 @@
 - Be careful when changing proxy rules for rankings endpoints:
   - [Caddyfile](Caddyfile) should continue treating API and SPA routing correctly for `/rankings` and `/rankings/*`.
 - Database startup ordering matters in Docker; keep `backend` dependent on healthy `db` in [docker-compose.yml](docker-compose.yml).
+
+## Executable Specification (mandatory)
+- `backend/tests/spec/` is the frozen specification of the domain rules (see [docs/competition-software-plan.md](docs/competition-software-plan.md)). Code must satisfy it.
+- Never edit, delete, skip or weaken spec tests to make code pass. Change the code instead.
+- Spec files are hash-locked (`backend/tests/spec/SPEC.lock`). A spec change needs an explicit approval from the project owner, then `python tools/spec_lock.py update --reason "..."` (run in `backend/`), which logs it in [docs/spec-changelog.md](docs/spec-changelog.md).
+- Domain rules live in `backend/domain/` (pure Python, `Decimal` points, no floats). API/DB code calls the domain; it does not re-implement scoring.
+- Do not lower `spec_phase` in `backend/pytest.ini`. Raising it starts the next roadmap phase.
+- Run the tests from `backend/`: `pytest`.
