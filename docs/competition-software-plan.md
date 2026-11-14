@@ -18,6 +18,12 @@ Research status: November 2026. Sources at the end. Wherever this says *"configu
 | Hosting | **Containers**: run locally in the gym now, hostable online later with the same images |
 | Registration import | No GymNet/Excel samples → **registration happens in the app** (club portal + organiser entry). CSV import is only a fallback |
 | Tie-break / rounding / vault | My recommendation, below |
+| Corrections after publishing | D1 of the apparatus, Kampfrichtereinsatzleitung, Schiedsgericht. Not the Wettkampfleitung. Reason required, audited |
+| E tolerance warning | Marks differ by more than 0.5 (per competition). A warning only; never blocks D1 |
+| E-deduction input | 0.00–10.00 in 0.05 steps |
+| Boden music upload | mp3/wav/m4a, checked by content, max. 15 MB |
+| Seeing other marks | D1 sees every mark at once; every other seat only after giving its own E-mark |
+| Not started on an apparatus | Counts nothing; the result row still counts as finished. No confirmed score at all → not listed |
 
 **Recommendations for question 5:**
 

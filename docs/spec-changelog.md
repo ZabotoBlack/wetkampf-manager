@@ -16,3 +16,12 @@ Every approved change to the executable specification (`backend/tests/spec/`) is
 - added: `tests/spec/test_spec_lock.py`
 - added: `tests/spec/test_team.py`
 - added: `tools/spec_lock.py`
+
+## 2026-11-14: Spec v2: workflow (registration, judging flow, corrections/audit, results, rotation) + architecture rule; approved 14 Nov 2026
+- added: `tests/spec/conftest.py`
+- added: `tests/spec/test_architecture.py`
+- added: `tests/spec/test_judging_flow.py`
+- added: `tests/spec/test_registration.py`
+- added: `tests/spec/test_results_flow.py`
+- added: `tests/spec/test_rotation.py`
+- changed: `tests/spec/README.md`

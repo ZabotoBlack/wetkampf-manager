@@ -20,3 +20,8 @@ Rules:
 
 Test style: each test cites its source (Arbeitshilfe, Aufgabenbuch, Ausschreibung,
 or a plan decision in §0) and uses only the public domain API (`domain.*`).
+
+Workflow specs (registration, judging flow, results, rotation) use the service API
+(`domain.registration`, `domain.judging`, `domain.rotation`), not HTTP. The HTTP and
+database layers only translate requests into these calls and get ordinary tests
+outside this folder.
