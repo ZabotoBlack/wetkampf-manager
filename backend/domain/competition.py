@@ -13,7 +13,7 @@ from domain.errors import PendingRuleError
 from domain.points import pts
 from domain.ranking import TitleResult, title_holders
 
-__all__ = ["Competition", "CompetitionClass", "Issue", "PendingRuleError", "load_competition"]
+__all__ = ["Competition", "CompetitionClass", "Issue", "PendingRuleError", "load_competition", "parse_competition"]
 
 PROGRAMS = {"P_W", "P_M", "KM_W", "KM_M"}
 
@@ -113,7 +113,14 @@ def _yaml_points(value) -> Decimal | None:
 
 
 def load_competition(path: str | Path) -> Competition:
-    raw = yaml.safe_load(Path(path).read_text(encoding="utf-8"))
+    return parse_competition(Path(path).read_text(encoding="utf-8"))
+
+
+def parse_competition(text: str) -> Competition:
+    """Build a competition from Ausschreibung YAML text (see tests/spec/fixtures)."""
+    raw = yaml.safe_load(text)
+    if not isinstance(raw, dict) or not isinstance(raw.get("competition"), dict):
+        raise ValueError("competition YAML needs a 'competition' section")
     meta = raw["competition"]
     apparatus = list(meta["apparatus"])
 

@@ -29,6 +29,14 @@ TEN = pts(10)
 OPEN, CONFIRMED, NOT_STARTED = "open", "confirmed", "not_started"
 
 
+def random_pin() -> str:
+    return f"{secrets.randbelow(10**6):06d}"
+
+
+def random_session() -> str:
+    return secrets.token_urlsafe(24)
+
+
 @dataclass(frozen=True)
 class Event:
     seq: int
@@ -59,6 +67,17 @@ class ResultRow:
     complete: bool
     club: str
     name: str
+
+
+@dataclass(frozen=True)
+class PanelInfo:
+    id: str
+    apparatus: str
+    durchgang: int
+    mode: str
+    seats: dict[str, frozenset[str]]
+    start_order: tuple[str, ...]
+    current: str | None
 
 
 @dataclass
@@ -101,8 +120,14 @@ class _Panel:
 
 class JudgingDesk:
     def __init__(self, competition: Competition, registration: Registration,
-                 clock: Callable[[], datetime], e_tolerance: Decimal | None = None):
+                 clock: Callable[[], datetime], e_tolerance: Decimal | None = None,
+                 pin_factory: Callable[[], str] | None = None,
+                 session_factory: Callable[[], str] | None = None):
+        """``pin_factory``/``session_factory`` default to ``secrets``; a persistence layer
+        injects recorded values to replay a journal deterministically."""
         self.competition = competition
+        self._pin_factory = pin_factory or random_pin
+        self._session_factory = session_factory or random_session
         self.registration = registration
         self._clock = clock
         self._tolerance = None if e_tolerance is None else pts(e_tolerance)
@@ -303,7 +328,7 @@ class JudgingDesk:
 
     def _new_pin(self) -> str:
         while True:
-            pin = f"{secrets.randbelow(10**6):06d}"
+            pin = self._pin_factory()
             if pin not in self._pins:
                 return pin
 
@@ -312,11 +337,19 @@ class JudgingDesk:
         if bound is None:
             raise PermissionDenied("unknown PIN")
         panel = self._panels[bound[0]]
-        session = secrets.token_urlsafe(24)
+        session = self._session_factory()
         self._sessions[session] = bound
         return Actor(role=Role.JUDGE, name=f"{panel.apparatus} {bound[1]} (DG {panel.durchgang})",
                      apparatus=panel.apparatus, durchgang=panel.durchgang, panel=panel.id,
                      seat=bound[1], seat_roles=panel.seats[bound[1]], session=session)
+
+    def panel(self, panel_id: str) -> PanelInfo:
+        p = self._panels[panel_id]
+        return PanelInfo(id=p.id, apparatus=p.apparatus, durchgang=p.durchgang, mode=p.mode,
+                         seats=dict(p.seats), start_order=tuple(p.start_order), current=self.current(p.id))
+
+    def panels(self) -> list[PanelInfo]:
+        return [self.panel(pid) for pid in self._panels]
 
     # ================================================================ queue
     def current(self, panel: str) -> str | None:

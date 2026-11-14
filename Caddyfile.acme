@@ -11,7 +11,7 @@
 }
 
 (api_and_spa_routes) {
-  @api path /auth /auth/* /scores /scores/* /competitions /competitions/* /clubs /clubs/* /teams /teams/* /gymnasts /gymnasts/* /roles /roles/* /permissions /permissions/* /users /users/* /rankings/*
+  @api path /api /api/* /auth /auth/* /scores /scores/* /competitions /competitions/* /clubs /clubs/* /teams /teams/* /gymnasts /gymnasts/* /roles /roles/* /permissions /permissions/* /users /users/* /rankings/*
   handle @api {
     reverse_proxy backend:8000
   }

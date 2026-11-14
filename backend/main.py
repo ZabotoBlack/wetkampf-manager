@@ -17,6 +17,7 @@ import logging
 import os
 import models
 from scoring import ScoringService
+from api import create_api
 from auth import (
     ACCESS_COOKIE_NAME,
     ACCESS_TOKEN_EXPIRE_MINUTES,
@@ -88,6 +89,8 @@ async def lifespan(_: FastAPI):
 
 
 app = FastAPI(title="Turnwettkampf-Manager API", lifespan=lifespan)
+# Competition workflow API v2 (domain rules + command journal), see backend/api/.
+app.mount("/api", create_api())
 app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 app.add_middleware(
@@ -743,7 +746,7 @@ async def get_gymnasts(team_id: Optional[int] = None, db: AsyncSession = Depends
 # Scores
 @app.post("/scores")
 @limiter.limit("60/minute")
-async def submit_score(score: ScoreSubmit, db: AsyncSession = Depends(get_db), token_payload: dict = Depends(RequirePermission("submit:score")), _: None = Depends(require_csrf)):
+async def submit_score(request: Request, score: ScoreSubmit, db: AsyncSession = Depends(get_db), token_payload: dict = Depends(RequirePermission("submit:score")), _: None = Depends(require_csrf)):
     # Context-aware check: Does the user have "submit:score" for this specific apparatus?
     user_perms = token_payload.get("permissions", [])
     has_context_perm = False

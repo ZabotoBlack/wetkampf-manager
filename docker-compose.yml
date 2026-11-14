@@ -26,6 +26,10 @@ services:
       SECRET_KEY: ${SECRET_KEY:?SECRET_KEY must be set}
       CORS_ORIGINS: ${CORS_ORIGINS:-https://localhost,http://localhost:3000,http://127.0.0.1:3000}
       DATABASE_URL: postgresql+asyncpg://${DB_USER:-turnier}:${DB_PASSWORD:?DB_PASSWORD must be set}@db/${DB_NAME:-turnier}
+      TRUST_PROXY: "true"          # requests arrive through Caddy
+      E_TOLERANCE: ${E_TOLERANCE:-0.5}
+      BOOTSTRAP_ADMIN_USERNAME: ${BOOTSTRAP_ADMIN_USERNAME:-}
+      BOOTSTRAP_ADMIN_PASSWORD: ${BOOTSTRAP_ADMIN_PASSWORD:-}
     depends_on:
       db:
         condition: service_healthy

@@ -25,6 +25,27 @@ React + FastAPI application for competition management and scoring.
 2. Start backend from `backend/`:
    `uvicorn main:app --host 127.0.0.1 --port 8000`
 
+## Competition API v2 (`/api`)
+
+The competition workflow (registration, judging, results) lives in `backend/api/` and is
+mounted at `/api`. The rules themselves are in `backend/domain/` and are fixed by the
+frozen executable specification in `backend/tests/spec/` (see
+[docs/competition-software-plan.md](docs/competition-software-plan.md)).
+
+- **Persistence:** every accepted action is appended to a journal (`wk_journal`) and
+  replayed on startup. The journal is also the audit trail and the export
+  (`GET /api/competitions/{id}/export`). Music files are stored in `wk_blobs`.
+- **Logins:** staff (organiser, head judge, Schiedsgericht, secretary) with
+  username + password; clubs through an invite link token; judges per seat with a
+  6-digit PIN. Sessions are HttpOnly cookies; mutating requests need the
+  `X-CSRF-Token` header matching the `wk_csrf` cookie. Failed logins are rate limited
+  per client (`TRUST_PROXY=true` behind Caddy).
+- **First organiser:** set `BOOTSTRAP_ADMIN_USERNAME` / `BOOTSTRAP_ADMIN_PASSWORD`; the
+  account is created once, while no staff account exists.
+- **Points** are exchanged as strings (`"1.2"`, `"13.800"`), never as JSON numbers.
+- **Without Postgres** (laptop mode): `API_DATABASE_URL=sqlite+aiosqlite:///./wettkampf.db`.
+- **Tests:** `cd backend && pip install -r requirements-dev.txt && pytest`
+
 ## Secure Environment Variables
 
 Backend reads all security-sensitive values from environment variables.
