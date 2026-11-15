@@ -1,12 +1,15 @@
-# Dependency updates (SCA). Security updates arrive as soon as an advisory is published;
-# version updates are batched weekly. Enable "Dependabot alerts" and "Dependabot security
-# updates" under Settings → Code security as well.
+# Dependency updates (SCA). Security updates arrive as soon as an advisory is published
+# (enable "Dependabot alerts" and "Dependabot security updates" under Settings → Code
+# security). Version updates are grouped and capped so they stay within the free
+# GitHub Actions minutes: each Dependabot PR runs the ci workflow once (see docs/ci.md).
 version: 2
 updates:
-  - package-ecosystem: pip
+  - package-ecosystem: pip            # requirements.in → pip-compile lock files with hashes
     directory: /backend
     schedule:
       interval: weekly
+      day: monday
+    open-pull-requests-limit: 3
     groups:
       python-minor:
         update-types: [minor, patch]
@@ -15,6 +18,8 @@ updates:
     directory: /
     schedule:
       interval: weekly
+      day: monday
+    open-pull-requests-limit: 3
     groups:
       npm-minor:
         update-types: [minor, patch]
@@ -22,17 +27,20 @@ updates:
   - package-ecosystem: docker
     directory: /
     schedule:
-      interval: weekly
+      interval: monthly
+    open-pull-requests-limit: 2
 
   - package-ecosystem: docker-compose
     directory: /
     schedule:
-      interval: weekly
+      interval: monthly
+    open-pull-requests-limit: 2
 
   - package-ecosystem: github-actions
     directory: /
     schedule:
-      interval: weekly
+      interval: monthly
+    open-pull-requests-limit: 2
     groups:
       actions:
         patterns: ["*"]

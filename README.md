@@ -74,14 +74,9 @@ Backend tests: `cd backend && pip install --require-hashes -r requirements-dev.t
 
 Python dependencies are locked: edit `backend/requirements.in` / `requirements-dev.in` and regenerate the lock files `requirements.txt` / `requirements-dev.txt` (exact versions + hashes) with pip-tools on Python 3.13 — the command is in the header of `requirements.in`. CI and the Docker image install them with `--require-hashes --only-binary :all:`. Dependabot updates both files.
 
-| Workflow | What it checks | When |
-|---|---|---|
-| `sonarqube.yml` | SonarQube Cloud: code quality, SAST (vulnerabilities, security hotspots), line + branch coverage | PRs, `main` |
-| `security.yml` | gitleaks (secrets in history), pip-audit + npm audit (dependencies), Trivy (Dockerfile, compose, image) | PRs, `main`, weekly |
-| `dast.yml` | OWASP ZAP against the compose stack: baseline scan of the web app, active API scan from a generated OpenAPI description | `main`, weekly, manual |
-| `dependabot.yml` | Update PRs for pip, npm, Docker images and GitHub Actions | weekly + on advisories |
+Pipeline: one workflow `ci.yml` for pull requests and `main` (backend lint/checks/tests with coverage, SonarQube Cloud, frontend type check + build, pip-audit/npm audit, gitleaks, image build + Trivy) plus `dast.yml` (OWASP ZAP against the compose stack) and Dependabot. Design, free-tier budget and limits: [docs/ci.md](docs/ci.md).
 
-SonarQube Cloud setup (once): import the repo at sonarcloud.io, switch *Administration → Analysis Method → Automatic Analysis* **off**, set *Administration → New Code* to **Number of days** (30), and add a project analysis token as repository secret `SONAR_TOKEN`. Keep the default quality gate *Sonar way* (new code only). Optional: require the checks *SonarCloud Code Analysis* and `security` in branch protection for `main`.
+SonarQube Cloud setup (once): import the repo at sonarcloud.io, switch *Administration → Analysis Method → Automatic Analysis* **off**, set *Administration → New Code* to **Number of days** (30), and add a project analysis token as repository secret `SONAR_TOKEN`. Keep the default quality gate *Sonar way* (new code only).
 
 ## Backups
 

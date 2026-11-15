@@ -4,8 +4,8 @@
 FROM node:24-alpine AS frontend
 WORKDIR /src
 COPY package*.json ./
-RUN if [ -f package-lock.json ]; then npm ci; \
-    else npm install --no-audit --no-fund; fi
+# Lock file only, no package install scripts (same as CI).
+RUN npm ci --ignore-scripts --no-audit --no-fund
 COPY . .
 RUN npm run build
 

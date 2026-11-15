@@ -12,6 +12,7 @@ name: dast
 on:
   push:
     branches: [main]
+    paths-ignore: ["docs/**", "**/*.md", ".github/dependabot.yml"]
   schedule:
     - cron: "41 3 * * 1"      # weekly
   workflow_dispatch:
@@ -93,7 +94,7 @@ jobs:
         with:
           name: zap-reports
           path: zap/
-          retention-days: 30
+          retention-days: 14
 
       - name: Stop stack
         if: always()

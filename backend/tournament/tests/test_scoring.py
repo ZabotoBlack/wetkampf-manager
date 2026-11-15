@@ -15,7 +15,6 @@ from tournament.scoring import (
     validate_gender_apparatus,
 )
 
-
 # ---------- P-Stufen ----------
 
 class TestPStufen:

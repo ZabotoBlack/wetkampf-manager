@@ -6,7 +6,13 @@ silently used the LK formula for P-Stufen too.
 import pytest
 
 from tournament.models import (
-    Club, Competition, CompetitionMode, Gender, Gymnast, Score, Team,
+    Club,
+    Competition,
+    CompetitionMode,
+    Gender,
+    Gymnast,
+    Score,
+    Team,
 )
 
 

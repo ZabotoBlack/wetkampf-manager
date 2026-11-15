@@ -1,4 +1,4 @@
-import { Gymnast, Score, Team, Squad } from '../types';
+import { Club, CompetitionSummary, Gymnast, Score, Team, Squad } from '../types';
 import { api } from './apiClient';
 
 async function jsonOrThrow(res: Response, msg: string) {
@@ -149,6 +149,16 @@ export const getTeamRankings = async (topN: number) => {
 };
 
 // ---------- Admin ----------
+
+export const getClubs = async (): Promise<Club[]> => {
+  const data = await jsonOrThrow(await api('/api/clubs/'), 'Failed to fetch clubs');
+  return data.map((c: any) => ({ id: c.id.toString(), name: c.name }));
+};
+
+export const getCompetitions = async (): Promise<CompetitionSummary[]> => {
+  const data = await jsonOrThrow(await api('/api/competitions/'), 'Failed to fetch competitions');
+  return data.map((c: any) => ({ id: c.id.toString(), name: c.name }));
+};
 
 export const createCompetition = async (name: string): Promise<void> => {
   await jsonOrThrow(

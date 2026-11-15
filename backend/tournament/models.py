@@ -90,8 +90,9 @@ class Gymnast(models.Model):
     name = models.CharField(max_length=200)
     gender = models.CharField(max_length=1, choices=Gender.choices)
     birth_year = models.PositiveIntegerField(null=True, blank=True)
-    license_number = models.CharField(max_length=64, null=True, blank=True)
-    competition_class = models.CharField(max_length=16, null=True, blank=True)
+    # null = "not given"; the API and frontend rely on null here.
+    license_number = models.CharField(max_length=64, null=True, blank=True)  # noqa: DJ001
+    competition_class = models.CharField(max_length=16, null=True, blank=True)  # noqa: DJ001
     team = models.ForeignKey(Team, on_delete=models.CASCADE, related_name="gymnasts")
     squad = models.ForeignKey(
         Squad,
@@ -133,6 +134,9 @@ class RolePermission(models.Model):
     class Meta:
         unique_together = ("role", "permission")
 
+    def __str__(self):
+        return f"{self.role} → {self.permission}"
+
 
 class UserContextRole(models.Model):
     """Scoped role: a user is a JUDGE for *this* apparatus at *this* competition."""
@@ -144,7 +148,7 @@ class UserContextRole(models.Model):
     competition = models.ForeignKey(
         Competition, on_delete=models.SET_NULL, null=True, blank=True
     )
-    apparatus = models.CharField(
+    apparatus = models.CharField(  # noqa: DJ001 - null = valid for every apparatus
         max_length=32, choices=Apparatus.choices, null=True, blank=True
     )
 
@@ -177,6 +181,9 @@ class Score(models.Model):
     class Meta:
         ordering = ["-timestamp"]
 
+    def __str__(self):
+        return f"{self.gymnast} @ {self.apparatus}: {self.final_score}"
+
     def save(self, *args, **kwargs):
         from .scoring import calculate_final
         mode = self.gymnast.team.competition.mode
@@ -187,6 +194,3 @@ class Score(models.Model):
             neutral=float(self.neutral_deductions),
         )
         super().save(*args, **kwargs)
-
-    def __str__(self):
-        return f"{self.gymnast} @ {self.apparatus}: {self.final_score}"

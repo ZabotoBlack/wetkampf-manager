@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Card } from '../components/Card';
-import { getTeams, getGymnasts, createTeam, createGymnast } from '../services/dataService';
-import { Team, Gymnast, Gender } from '../types';
+import { getTeams, getGymnasts, createTeam, createGymnast, getClubs, getCompetitions } from '../services/dataService';
+import { Team, Gymnast, Gender, Club, CompetitionSummary } from '../types';
 import { Plus, Users, Loader, Check, TriangleAlert } from 'lucide-react';
 
 export const CoachDashboard: React.FC = () => {
@@ -13,6 +13,9 @@ export const CoachDashboard: React.FC = () => {
   // New Team State
   const [newTeamName, setNewTeamName] = useState('');
   const [newTeamClub, setNewTeamClub] = useState('');
+  const [newTeamCompetition, setNewTeamCompetition] = useState('');
+  const [clubs, setClubs] = useState<Club[]>([]);
+  const [competitions, setCompetitions] = useState<CompetitionSummary[]>([]);
 
   // New Gymnast State
   const [newGymnastName, setNewGymnastName] = useState('');
@@ -27,10 +30,11 @@ export const CoachDashboard: React.FC = () => {
   }, []);
 
   const loadData = async () => {
-    const t = await getTeams();
-    const g = await getGymnasts();
+    const [t, g, c, comps] = await Promise.all([getTeams(), getGymnasts(), getClubs(), getCompetitions()]);
     setTeams(t);
     setGymnasts(g);
+    setClubs(c);
+    setCompetitions(comps);
   };
 
   const showStatus = (type: 'success' | 'error', text: string) => {
@@ -40,13 +44,14 @@ export const CoachDashboard: React.FC = () => {
 
   const handleCreateTeam = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newTeamName || !newTeamClub) return;
+    if (!newTeamName || !newTeamClub || !newTeamCompetition) return;
     setIsLoading(true);
     try {
-      await createTeam(newTeamName, newTeamClub);
+      await createTeam(newTeamName, Number(newTeamClub), Number(newTeamCompetition));
       await loadData();
       setNewTeamName('');
       setNewTeamClub('');
+      setNewTeamCompetition('');
       showStatus('success', 'Mannschaft erfolgreich gemeldet.');
     } catch (err) {
       showStatus('error', 'Fehler beim Melden der Mannschaft.');
@@ -103,14 +108,26 @@ export const CoachDashboard: React.FC = () => {
         <Card title="1. Mannschaft melden">
           <form onSubmit={handleCreateTeam} className="space-y-4">
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Vereinsname</label>
-              <input 
-                type="text" 
+              <label className="block text-sm font-medium text-gray-700 mb-1">Verein</label>
+              <select
                 className="w-full p-2 border border-gray-300 rounded focus:ring-2 focus:ring-blue-500 outline-none"
-                placeholder="z.B. TV Watzenborn"
                 value={newTeamClub}
                 onChange={e => setNewTeamClub(e.target.value)}
-              />
+              >
+                <option value="">-- Verein wählen --</option>
+                {clubs.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+              </select>
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">Wettkampf</label>
+              <select
+                className="w-full p-2 border border-gray-300 rounded focus:ring-2 focus:ring-blue-500 outline-none"
+                value={newTeamCompetition}
+                onChange={e => setNewTeamCompetition(e.target.value)}
+              >
+                <option value="">-- Wettkampf wählen --</option>
+                {competitions.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+              </select>
             </div>
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">Mannschaftsname</label>
@@ -124,7 +141,7 @@ export const CoachDashboard: React.FC = () => {
             </div>
             <button 
               type="submit" 
-              disabled={!newTeamName || !newTeamClub || isLoading}
+              disabled={!newTeamName || !newTeamClub || !newTeamCompetition || isLoading}
               className="w-full bg-blue-600 hover:bg-blue-700 text-white font-medium py-2 rounded transition-colors flex justify-center items-center"
             >
               {isLoading ? <Loader className="animate-spin w-4 h-4 mr-2" /> : <Plus className="w-4 h-4 mr-2" />}
