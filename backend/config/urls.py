@@ -12,3 +12,6 @@ urlpatterns = [
         name="spa",
     ),
 ]
+
+handler404 = "config.errors.not_found"
+handler500 = "config.errors.internal_error"
