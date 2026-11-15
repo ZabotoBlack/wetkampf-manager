@@ -17,13 +17,21 @@ ENV PYTHONUNBUFFERED=1 \
     PIP_NO_CACHE_DIR=1 \
     DJANGO_SETTINGS_MODULE=config.settings
 
+# Debian security fixes that are newer than the base image (found by Trivy in CI).
+RUN apt-get update \
+    && apt-get upgrade -y --no-install-recommends \
+    && rm -rf /var/lib/apt/lists/*
+
 RUN groupadd --system appgroup \
     && useradd --system --gid appgroup --home-dir /app --create-home appuser
 
 WORKDIR /app
 
+# pip is only needed at build time; removing it also removes its vendored libraries
+# (urllib3, msgpack, pkg_resources), which otherwise ship with known vulnerabilities.
 COPY backend/requirements.txt ./
-RUN pip install -r requirements.txt
+RUN pip install -r requirements.txt \
+    && python -m pip uninstall -y pip
 
 COPY backend/ ./
 COPY --from=frontend /src/dist ./frontend_dist
