@@ -12,7 +12,7 @@ DEBUG = os.environ.get("DJANGO_DEBUG", "1" if "pytest" in sys.modules else "0") 
 SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY")
 if not SECRET_KEY:
     if DEBUG:
-        SECRET_KEY = "dev-insecure-change-me"
+        SECRET_KEY = "dev-insecure-change-me"  # noqa: S105 - local DEBUG only; production must set it
     else:
         raise ImproperlyConfigured("DJANGO_SECRET_KEY must be set when DEBUG is false")
 
@@ -134,6 +134,15 @@ SESSION_COOKIE_SECURE = not DEBUG
 CSRF_COOKIE_SAMESITE = "Lax"
 CSRF_COOKIE_SECURE = not DEBUG
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+# Outside DEBUG the site is HTTPS-only (secure cookies above). Caddy terminates TLS;
+# Django also redirects plain HTTP and sends HSTS. The container healthcheck calls
+# /api/health directly over HTTP, so it is exempt from the redirect.
+SECURE_SSL_REDIRECT = not DEBUG and os.environ.get("DJANGO_SSL_REDIRECT", "1") == "1"
+SECURE_REDIRECT_EXEMPT = [r"^api/health$"]
+SECURE_HSTS_SECONDS = 0 if DEBUG else int(os.environ.get("DJANGO_HSTS_SECONDS", "3600"))
+# Not includeSubDomains/preload: the app may run on one subdomain of a club domain
+# whose other subdomains it does not control, and preloading cannot be undone.
+SILENCED_SYSTEM_CHECKS = ["security.W005", "security.W021"]
 
 LOGGING = {
     "version": 1,

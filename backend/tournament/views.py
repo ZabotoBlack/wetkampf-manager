@@ -1,4 +1,6 @@
-from django.contrib.auth import authenticate, login as django_login, logout as django_logout
+from django.contrib.auth import authenticate
+from django.contrib.auth import login as django_login
+from django.contrib.auth import logout as django_logout
 from django.db.models import Sum
 from django.utils.decorators import method_decorator
 from django.views.decorators.csrf import ensure_csrf_cookie
@@ -10,7 +12,6 @@ from rest_framework.views import APIView
 
 from . import models, serializers
 from .scoring import validate_gender_apparatus
-
 
 # ---------- helpers ----------
 

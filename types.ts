@@ -25,6 +25,16 @@ export enum Apparatus {
   BALKEN = 'Balken'
 }
 
+export interface Club {
+  id: string;
+  name: string;
+}
+
+export interface CompetitionSummary {
+  id: string;
+  name: string;
+}
+
 export interface Squad {
   id: string;
   name: string;

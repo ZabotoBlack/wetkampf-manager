@@ -1,8 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { Card } from '../components/Card';
-import { createCompetition, importData, resetAllScores, getTeams, createTeam, getGymnasts, createGymnast, getSquads, createSquad, assignGymnastToSquad } from '../services/dataService';
+import { createCompetition, importData, resetAllScores, getTeams, createTeam, getGymnasts, createGymnast, getSquads, createSquad, assignGymnastToSquad, getClubs, getCompetitions } from '../services/dataService';
 import { TriangleAlert, Upload, Plus, Trash2, Settings, X, Check, Loader, Users, LayoutList } from 'lucide-react';
-import { Team, Gymnast, Gender, Squad } from '../types';
+import { Team, Gymnast, Gender, Squad, Club, CompetitionSummary } from '../types';
 import { APPARATUS_FEMALE, APPARATUS_MALE } from '../constants';
 
 export const AdminDashboard: React.FC = () => {
@@ -19,6 +19,9 @@ export const AdminDashboard: React.FC = () => {
   const [teamList, setTeamList] = useState<Team[]>([]);
   const [newTeamName, setNewTeamName] = useState('');
   const [newTeamClub, setNewTeamClub] = useState('');
+  const [newTeamCompetition, setNewTeamCompetition] = useState('');
+  const [clubList, setClubList] = useState<Club[]>([]);
+  const [competitionList, setCompetitionList] = useState<CompetitionSummary[]>([]);
 
   const [gymnastList, setGymnastList] = useState<Gymnast[]>([]);
   const [newGymnastName, setNewGymnastName] = useState('');
@@ -31,13 +34,20 @@ export const AdminDashboard: React.FC = () => {
   const [squadList, setSquadList] = useState<Squad[]>([]);
   const [newSquadName, setNewSquadName] = useState('');
   const [newSquadApparatus, setNewSquadApparatus] = useState('');
+  const [newSquadCompetition, setNewSquadCompetition] = useState('');
 
   // Load data when config modal opens
   useEffect(() => {
     if (activeModal === 'config') {
-      getTeams().then(setTeamList);
-      getGymnasts().then(setGymnastList);
-      getSquads().then(setSquadList);
+      Promise.all([getTeams(), getGymnasts(), getSquads(), getClubs(), getCompetitions()])
+        .then(([teams, gymnasts, squads, clubs, competitions]) => {
+          setTeamList(teams);
+          setGymnastList(gymnasts);
+          setSquadList(squads);
+          setClubList(clubs);
+          setCompetitionList(competitions);
+        })
+        .catch(() => showStatus('error', 'Daten konnten nicht geladen werden.'));
     }
   }, [activeModal]);
 
@@ -93,14 +103,15 @@ export const AdminDashboard: React.FC = () => {
 
   const handleAddTeam = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newTeamName || !newTeamClub) return;
+    if (!newTeamName || !newTeamClub || !newTeamCompetition) return;
     setIsLoading(true);
     try {
-      await createTeam(newTeamName, newTeamClub);
+      await createTeam(newTeamName, Number(newTeamClub), Number(newTeamCompetition));
       const updatedTeams = await getTeams();
       setTeamList(updatedTeams);
       setNewTeamName('');
       setNewTeamClub('');
+      setNewTeamCompetition('');
       showStatus('success', 'Mannschaft hinzugefügt.');
     } catch (err) {
       showStatus('error', 'Fehler beim Hinzufügen.');
@@ -140,14 +151,15 @@ export const AdminDashboard: React.FC = () => {
 
   const handleAddSquad = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newSquadName || !newSquadApparatus) return;
+    if (!newSquadName || !newSquadApparatus || !newSquadCompetition) return;
     setIsLoading(true);
     try {
-      await createSquad(newSquadName, newSquadApparatus);
+      await createSquad(newSquadName, newSquadApparatus, Number(newSquadCompetition));
       const updatedSquads = await getSquads();
       setSquadList(updatedSquads);
       setNewSquadName('');
       setNewSquadApparatus('');
+      setNewSquadCompetition('');
       showStatus('success', 'Riege hinzugefügt.');
     } catch (err) {
       showStatus('error', 'Fehler beim Hinzufügen der Riege.');
@@ -354,16 +366,25 @@ export const AdminDashboard: React.FC = () => {
                           value={newTeamName}
                           onChange={(e) => setNewTeamName(e.target.value)}
                         />
-                         <input 
-                          type="text" 
-                          placeholder="Verein (z.B. TV Watzenborn)"
+                        <select
                           className="w-full p-2 border border-gray-300 rounded text-sm focus:ring-2 focus:ring-blue-500 outline-none"
                           value={newTeamClub}
                           onChange={(e) => setNewTeamClub(e.target.value)}
-                        />
+                        >
+                          <option value="">-- Verein wählen --</option>
+                          {clubList.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+                        </select>
+                        <select
+                          className="w-full p-2 border border-gray-300 rounded text-sm focus:ring-2 focus:ring-blue-500 outline-none"
+                          value={newTeamCompetition}
+                          onChange={(e) => setNewTeamCompetition(e.target.value)}
+                        >
+                          <option value="">-- Wettkampf wählen --</option>
+                          {competitionList.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+                        </select>
                         <button 
                           type="submit" 
-                          disabled={!newTeamName || !newTeamClub || isLoading}
+                          disabled={!newTeamName || !newTeamClub || !newTeamCompetition || isLoading}
                           className="w-full bg-blue-600 hover:bg-blue-700 text-white font-medium py-2 rounded text-sm transition-colors flex justify-center items-center"
                         >
                           {isLoading ? <Loader className="animate-spin w-4 h-4" /> : 'Hinzufügen'}
@@ -502,9 +523,17 @@ export const AdminDashboard: React.FC = () => {
                             {APPARATUS_MALE.map(a => <option key={a} value={a}>{a}</option>)}
                           </optgroup>
                         </select>
+                        <select
+                          className="w-full p-2 border border-gray-300 rounded text-sm focus:ring-2 focus:ring-blue-500 outline-none"
+                          value={newSquadCompetition}
+                          onChange={(e) => setNewSquadCompetition(e.target.value)}
+                        >
+                          <option value="">-- Wettkampf wählen --</option>
+                          {competitionList.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+                        </select>
                         <button 
                           type="submit" 
-                          disabled={!newSquadName || !newSquadApparatus || isLoading}
+                          disabled={!newSquadName || !newSquadApparatus || !newSquadCompetition || isLoading}
                           className="w-full bg-blue-600 hover:bg-blue-700 text-white font-medium py-2 rounded text-sm transition-colors flex justify-center items-center"
                         >
                           {isLoading ? <Loader className="animate-spin w-4 h-4" /> : 'Hinzufügen'}

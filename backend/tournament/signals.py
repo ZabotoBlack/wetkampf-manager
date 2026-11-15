@@ -7,7 +7,6 @@ from django.dispatch import receiver
 
 from .models import Score
 
-
 logger = logging.getLogger(__name__)
 
 

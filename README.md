@@ -68,6 +68,16 @@ Run the backend separately (e.g. `cd backend && DJANGO_SECRET_KEY=dev DATABASE_U
 └── .env.example
 ```
 
+## Tests, code quality and security scanning
+
+Backend tests: `cd backend && pip install --require-hashes -r requirements-dev.txt && pytest` (coverage: `pytest --cov=.`).
+
+Python dependencies are locked: edit `backend/requirements.in` / `requirements-dev.in` and regenerate the lock files `requirements.txt` / `requirements-dev.txt` (exact versions + hashes) with pip-tools on Python 3.13 — the command is in the header of `requirements.in`. CI and the Docker image install them with `--require-hashes --only-binary :all:`. Dependabot updates both files.
+
+Pipeline: one workflow `ci.yml` for pull requests and `main` (backend lint/checks/tests with coverage, SonarQube Cloud, frontend type check + build, pip-audit/npm audit, gitleaks, image build + Trivy) plus `dast.yml` (OWASP ZAP against the compose stack) and Dependabot. Design, free-tier budget and limits: [docs/ci.md](docs/ci.md).
+
+SonarQube Cloud setup (once): import the repo at sonarcloud.io, switch *Administration → Analysis Method → Automatic Analysis* **off**, set *Administration → New Code* to **Number of days** (30), and add a project analysis token as repository secret `SONAR_TOKEN`. Keep the default quality gate *Sonar way* (new code only).
+
 ## Backups
 
 Postgres WAL is archived to `./backups/wal/` (host-mounted). For point-in-time dumps:

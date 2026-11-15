@@ -4,8 +4,8 @@
 FROM node:24-alpine AS frontend
 WORKDIR /src
 COPY package*.json ./
-RUN if [ -f package-lock.json ]; then npm ci; \
-    else npm install --no-audit --no-fund; fi
+# Lock file only, no package install scripts (same as CI).
+RUN npm ci --ignore-scripts --no-audit --no-fund
 COPY . .
 RUN npm run build
 
@@ -17,13 +17,22 @@ ENV PYTHONUNBUFFERED=1 \
     PIP_NO_CACHE_DIR=1 \
     DJANGO_SETTINGS_MODULE=config.settings
 
+# Debian security fixes that are newer than the base image (found by Trivy in CI).
+RUN apt-get update \
+    && apt-get upgrade -y --no-install-recommends \
+    && rm -rf /var/lib/apt/lists/*
+
 RUN groupadd --system appgroup \
     && useradd --system --gid appgroup --home-dir /app --create-home appuser
 
 WORKDIR /app
 
+# Lock file with exact versions and hashes; wheels only, so no package setup scripts run.
+# pip is only needed at build time; removing it also removes its vendored libraries
+# (urllib3, msgpack, pkg_resources), which otherwise ship with known vulnerabilities.
 COPY backend/requirements.txt ./
-RUN pip install -r requirements.txt
+RUN pip install --require-hashes --only-binary :all: -r requirements.txt \
+    && python -m pip uninstall -y pip
 
 COPY backend/ ./
 COPY --from=frontend /src/dist ./frontend_dist

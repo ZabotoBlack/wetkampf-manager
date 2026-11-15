@@ -1,8 +1,17 @@
 from django.core.management.base import BaseCommand
 
 from tournament.models import (
-    Club, Competition, CompetitionMode, Gender, Gymnast, Permission,
-    Role, RolePermission, Team, User, UserContextRole,
+    Club,
+    Competition,
+    CompetitionMode,
+    Gender,
+    Gymnast,
+    Permission,
+    Role,
+    RolePermission,
+    Team,
+    User,
+    UserContextRole,
 )
 
 DEMO_PERMS = [

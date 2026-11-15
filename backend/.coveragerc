@@ -1,0 +1,14 @@
+# Coverage settings for `pytest --cov` (local and the sonarqube workflow).
+[run]
+branch = true
+# No relative_files: coverage.xml keeps the absolute source directory. The SonarQube scan
+# action runs on the runner itself (not in a container), so absolute paths resolve, and
+# they do so regardless of how SonarQube splits the repo into analysis modules.
+omit =
+    */tests/*
+    */migrations/*
+    */manage.py
+    manage.py
+
+[report]
+skip_empty = true
