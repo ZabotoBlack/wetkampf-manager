@@ -2,7 +2,9 @@ name: dast
 
 # Dynamic testing (DAST) with OWASP ZAP against the real stack (Caddy + Django + Postgres)
 # started with docker compose, with production settings (DJANGO_DEBUG=0, HTTPS through
-# Caddy's internal CA for "localhost"; ZAP accepts the self-signed certificate):
+# Caddy's internal CA; ZAP accepts the self-signed certificate). The site is called
+# "wettkampf.localhost": Java (ZAP) sends no TLS server name for a bare "localhost",
+# and Caddy needs one to pick the certificate.
 #   - baseline scan (passive) of the web app: headers, cookies, information leaks
 #   - API scan (active) of /api, driven by an OpenAPI description generated from the
 #     Django REST framework views at build time
@@ -22,7 +24,8 @@ permissions:
 
 env:
   ZAP_IMAGE: zaproxy/zap-stable:2.17.0
-  TARGET: https://localhost
+  SITE_HOST: wettkampf.localhost
+  TARGET: https://wettkampf.localhost
 
 jobs:
   zap:
@@ -33,15 +36,17 @@ jobs:
 
       - name: Throwaway settings for the test stack
         run: |
+          # resolved by the runner and, with --network host, inside the ZAP container
+          echo "127.0.0.1 $SITE_HOST" | sudo tee -a /etc/hosts
           {
             echo "POSTGRES_USER=turnier"
             echo "POSTGRES_PASSWORD=$(openssl rand -hex 24)"
             echo "POSTGRES_DB=turnier"
             echo "DJANGO_SECRET_KEY=$(openssl rand -hex 32)"
             echo "DJANGO_DEBUG=0"
-            echo "DJANGO_ALLOWED_HOSTS=localhost,127.0.0.1,app"
-            echo "DJANGO_CSRF_TRUSTED_ORIGINS=https://localhost"
-            echo "SITE_ADDRESS=localhost"
+            echo "DJANGO_ALLOWED_HOSTS=$SITE_HOST,localhost,127.0.0.1,app"
+            echo "DJANGO_CSRF_TRUSTED_ORIGINS=$TARGET"
+            echo "SITE_ADDRESS=$SITE_HOST"
           } > .env
 
       - name: Start stack
