@@ -2,6 +2,7 @@
 # (enable "Dependabot alerts" and "Dependabot security updates" under Settings → Code
 # security). Version updates are grouped and capped so they stay within the free
 # GitHub Actions minutes: each Dependabot PR runs the ci workflow once (see docs/ci.md).
+# cooldown: a new release is proposed only after it has been out for 14 days.
 version: 2
 updates:
   - package-ecosystem: pip            # requirements.in → pip-compile lock files with hashes
@@ -9,6 +10,8 @@ updates:
     schedule:
       interval: weekly
       day: monday
+    cooldown:
+      default-days: 14
     open-pull-requests-limit: 3
     groups:
       python-minor:
@@ -19,27 +22,49 @@ updates:
     schedule:
       interval: weekly
       day: monday
+    cooldown:
+      default-days: 14
     open-pull-requests-limit: 3
     groups:
       npm-minor:
         update-types: [minor, patch]
+    ignore:
+      # Node types follow the runtime (Node 24 LTS); upgrade together with it.
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: docker
     directory: /
     schedule:
       interval: monthly
+    cooldown:
+      default-days: 14
     open-pull-requests-limit: 2
+    ignore:
+      # Runtime upgrades are deliberate: CI versions, lock files (Python 3.13) and
+      # framework support (Django) change with them. Patch-level images still update.
+      - dependency-name: "python"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: "node"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: docker-compose
     directory: /
     schedule:
       interval: monthly
+    cooldown:
+      default-days: 14
     open-pull-requests-limit: 2
+    ignore:
+      - dependency-name: "postgres"
+        update-types: ["version-update:semver-major"]   # needs pg_upgrade
 
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: monthly
+    cooldown:
+      default-days: 14
     open-pull-requests-limit: 2
     groups:
       actions:
