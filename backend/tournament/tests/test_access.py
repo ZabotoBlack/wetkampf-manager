@@ -121,3 +121,11 @@ def test_login_needs_csrf(db):
     client.get("/api/auth/csrf")
     token = client.cookies["csrftoken"].value
     assert client.post("/api/auth/login", body, format="json", HTTP_X_CSRFTOKEN=token).status_code == 200
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("payload", ['"9999"', "[1, 2]", '{"pin": ["9999"]}', '{"username": {"x": 1}}'])
+def test_malformed_login_bodies_are_rejected_not_crashing(payload):
+    """Found by the DAST scan: a JSON string as body raised AttributeError (500)."""
+    response = APIClient().post("/api/auth/login", payload, content_type="application/json")
+    assert response.status_code == 400

@@ -44,9 +44,11 @@ def login_view(request):
     key = "login:" + client_key(request)
     if login_limiter.blocked(key):
         raise exceptions.Throttled(detail="too many failed logins, wait a few minutes")
-    pin = request.data.get("pin")
-    username = request.data.get("username")
-    password = request.data.get("password")
+    credentials = serializers.LoginSerializer(data=request.data)
+    credentials.is_valid(raise_exception=True)        # e.g. a JSON string instead of an object → 400
+    pin = credentials.validated_data.get("pin")
+    username = credentials.validated_data.get("username")
+    password = credentials.validated_data.get("password")
 
     user = None
     if pin:

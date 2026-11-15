@@ -3,6 +3,14 @@ from rest_framework import serializers
 from . import models
 
 
+class LoginSerializer(serializers.Serializer):
+    """Either a PIN, or username and password."""
+
+    pin = serializers.CharField(max_length=32, required=False, allow_blank=True)
+    username = serializers.CharField(max_length=150, required=False, allow_blank=True)
+    password = serializers.CharField(max_length=256, required=False, allow_blank=True, trim_whitespace=False)
+
+
 class ClubSerializer(serializers.ModelSerializer):
     class Meta:
         model = models.Club
