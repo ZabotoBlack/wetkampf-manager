@@ -1,9 +1,9 @@
 # Coverage settings for `pytest --cov` (local and the sonarqube workflow).
 [run]
 branch = true
-# Paths in coverage.xml relative to the working directory. SonarQube Cloud recommends this
-# for GitHub Actions; CI runs pytest from the repo root so paths read "backend/...".
-relative_files = true
+# No relative_files: coverage.xml keeps the absolute source directory. The SonarQube scan
+# action runs on the runner itself (not in a container), so absolute paths resolve, and
+# they do so regardless of how SonarQube splits the repo into analysis modules.
 omit =
     */tests/*
     */migrations/*

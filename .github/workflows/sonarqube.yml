@@ -37,10 +37,8 @@ jobs:
         run: |
           pip install --require-hashes --only-binary :all: -r requirements-dev.txt
       - name: Tests with coverage
-        # From the repo root with --cov=., so coverage.xml paths read "backend/..."
-        # (relative_files in backend/.coveragerc). The report goes to the repo root because
-        # SonarQube resolves its relative <source> entry from the report's folder.
-        run: pytest backend --cov=. --cov-config=backend/.coveragerc --cov-report=xml:coverage.xml
+        # Absolute source path in coverage.xml (see backend/.coveragerc).
+        run: pytest backend --cov=backend --cov-config=backend/.coveragerc --cov-report=xml:coverage.xml
       - name: SonarQube Cloud scan
         uses: SonarSource/sonarqube-scan-action@4d1dc0c91ee400dcf8a6dddf2f705ac36542e304 # v8.4.0
         env:
