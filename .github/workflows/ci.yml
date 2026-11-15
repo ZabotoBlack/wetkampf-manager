@@ -88,6 +88,12 @@ jobs:
         # coverage.xml was written in the backend job; the workspace path is the same on
         # every GitHub-hosted runner, so the absolute <source> resolves here too.
         run: grep -m1 "<source>" coverage.xml
+      - name: SonarQube cache (JRE, plugins, analysis cache)
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.sonar/cache
+          key: sonar-${{ runner.os }}-${{ github.run_id }}
+          restore-keys: sonar-${{ runner.os }}-
       - name: SonarQube Cloud scan
         uses: SonarSource/sonarqube-scan-action@4d1dc0c91ee400dcf8a6dddf2f705ac36542e304 # v8.4.0
         env:
@@ -106,7 +112,7 @@ jobs:
       - name: Install (lock file, no install scripts)
         run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Type check
-        run: npx tsc --noEmit -p .
+        run: npm run typecheck     # local tsc from the lock file, no on-demand install
       - name: Build
         run: npm run build
 

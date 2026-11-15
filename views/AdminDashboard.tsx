@@ -39,11 +39,15 @@ export const AdminDashboard: React.FC = () => {
   // Load data when config modal opens
   useEffect(() => {
     if (activeModal === 'config') {
-      getTeams().then(setTeamList);
-      getGymnasts().then(setGymnastList);
-      getSquads().then(setSquadList);
-      getClubs().then(setClubList);
-      getCompetitions().then(setCompetitionList);
+      Promise.all([getTeams(), getGymnasts(), getSquads(), getClubs(), getCompetitions()])
+        .then(([teams, gymnasts, squads, clubs, competitions]) => {
+          setTeamList(teams);
+          setGymnastList(gymnasts);
+          setSquadList(squads);
+          setClubList(clubs);
+          setCompetitionList(competitions);
+        })
+        .catch(() => showStatus('error', 'Daten konnten nicht geladen werden.'));
     }
   }, [activeModal]);
 

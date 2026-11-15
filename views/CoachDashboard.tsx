@@ -108,8 +108,9 @@ export const CoachDashboard: React.FC = () => {
         <Card title="1. Mannschaft melden">
           <form onSubmit={handleCreateTeam} className="space-y-4">
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Verein</label>
+              <label htmlFor="team-club" className="block text-sm font-medium text-gray-700 mb-1">Verein</label>
               <select
+                id="team-club"
                 className="w-full p-2 border border-gray-300 rounded focus:ring-2 focus:ring-blue-500 outline-none"
                 value={newTeamClub}
                 onChange={e => setNewTeamClub(e.target.value)}
@@ -119,8 +120,9 @@ export const CoachDashboard: React.FC = () => {
               </select>
             </div>
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Wettkampf</label>
+              <label htmlFor="team-competition" className="block text-sm font-medium text-gray-700 mb-1">Wettkampf</label>
               <select
+                id="team-competition"
                 className="w-full p-2 border border-gray-300 rounded focus:ring-2 focus:ring-blue-500 outline-none"
                 value={newTeamCompetition}
                 onChange={e => setNewTeamCompetition(e.target.value)}
