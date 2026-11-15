@@ -22,6 +22,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: dast-${{ github.ref }}
+  cancel-in-progress: true    # only the newest commit is scanned (saves minutes)
+
 env:
   ZAP_IMAGE: zaproxy/zap-stable:2.17.0
   SITE_HOST: wettkampf.localhost
