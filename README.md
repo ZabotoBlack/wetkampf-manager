@@ -5,7 +5,7 @@ Role-based: Admins manage the tournament, Judges enter scores, Coaches see their
 
 ## Stack
 
-- **Frontend**: React 19 + TypeScript + Vite + Tailwind (CDN, dev mode)
+- **Frontend**: React 19 + TypeScript + Vite + Tailwind CSS 3 (compiled at build time)
 - **Backend**: Django 6 + DRF + Channels (WebSocket live rankings)
 - **Competition rules**: `backend/domain/` — framework-free, exact points, specified by the frozen tests in `backend/tests/spec/`
 - **DB**: PostgreSQL 18
