@@ -39,6 +39,7 @@ INSTALLED_APPS = [
     "import_export",
     "simple_history",
     "tournament",
+    "competition",
 ]
 
 MIDDLEWARE = [
@@ -116,13 +117,22 @@ REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": [
         "rest_framework.authentication.SessionAuthentication",
     ],
+    # Reading needs a login; writes need the role permission of the resource.
     "DEFAULT_PERMISSION_CLASSES": [
-        "rest_framework.permissions.IsAuthenticated",
+        "tournament.access.HasContextPermission",
     ],
     "DEFAULT_RENDERER_CLASSES": [
         "rest_framework.renderers.JSONRenderer",
     ],
+    # Domain errors (PermissionDenied, InvalidState, ValueError …) → 403/409/422/404.
+    "EXCEPTION_HANDLER": "competition.errors.exception_handler",
 }
+
+# Competition workflow (backend/competition)
+# E-judge tolerance: a spread larger than this between E marks is flagged to the D1 judge.
+WK_E_TOLERANCE = os.environ.get("E_TOLERANCE", "0.5") or None
+# Behind Caddy, the client address comes from X-Forwarded-For (login rate limits).
+WK_TRUST_PROXY = os.environ.get("TRUST_PROXY", "0").lower() in ("1", "true", "yes")
 
 CHANNEL_LAYERS = {
     "default": {"BACKEND": "channels.layers.InMemoryChannelLayer"},

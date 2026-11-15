@@ -2,7 +2,10 @@
 
 These functions are the product. A wrong number here means wrong winners
 at a real tournament, with no good way to recover trust afterwards.
+The rules themselves are specified in tests/spec (domain.scoring); these tests check
+that the tournament app picks the right formula and uses exact points.
 """
+from decimal import Decimal
 
 import pytest
 
@@ -10,58 +13,59 @@ from tournament.scoring import (
     FEMALE_APPARATUS,
     MALE_APPARATUS,
     calculate_final,
-    calculate_lk,
-    calculate_p_stufen,
     validate_gender_apparatus,
 )
 
-# ---------- P-Stufen ----------
+# ---------- P-Stufen: Ausgangswert − Abzüge ----------
 
 class TestPStufen:
     def test_basic_subtraction(self):
-        assert calculate_p_stufen(startwert=13.0, deductions=1.5) == pytest.approx(11.5)
+        assert calculate_final("P_STUFEN", "13.0", "0", "1.5") == Decimal("11.500")
 
     def test_no_deductions(self):
-        assert calculate_p_stufen(startwert=12.0, deductions=0.0) == pytest.approx(12.0)
+        assert calculate_final("P_STUFEN", "12.0", "0", "0") == Decimal("12.000")
 
     def test_clamps_at_zero(self):
         """A gymnast should never get a negative final score."""
-        assert calculate_p_stufen(startwert=10.0, deductions=15.0) == 0.0
+        assert calculate_final("P_STUFEN", "10.0", "0", "15.0") == Decimal("0.000")
 
-    def test_zero_startwert(self):
-        assert calculate_p_stufen(startwert=0.0, deductions=0.5) == 0.0
+    def test_e_note_is_ignored(self):
+        """In P-Stufen, the formula is Startwert − Abzüge — e_note is irrelevant."""
+        assert calculate_final("P_STUFEN", "13.0", "9.5", "1.5") == calculate_final("P_STUFEN", "13.0", "0", "1.5")
 
 
-# ---------- LK ----------
+# ---------- LK: D + E − Neutral ----------
 
 class TestLK:
     def test_basic_formula(self):
-        # D + E - Neutral
-        assert calculate_lk(d_note=4.5, e_note=8.7, neutral=0.3) == pytest.approx(12.9)
+        assert calculate_final("LK", "4.5", "8.7", "0.3") == Decimal("12.900")
 
-    def test_no_deductions(self):
-        assert calculate_lk(d_note=5.0, e_note=10.0, neutral=0.0) == pytest.approx(15.0)
+    def test_exact_points_not_floats(self):
+        """4.1 + 8.2 is 12.299999999999999 in floating point; points are exact."""
+        assert calculate_final("LK", "4.1", "8.2", "0") == Decimal("12.300")
+
+    def test_three_decimals_from_averaged_e_notes(self):
+        assert calculate_final("LK", "3.4", "8.625", "0.1") == Decimal("11.925")
 
     def test_clamps_at_zero(self):
-        assert calculate_lk(d_note=1.0, e_note=2.0, neutral=10.0) == 0.0
+        assert calculate_final("LK", "1.0", "2.0", "10.0") == Decimal("0.000")
 
 
-# ---------- mode dispatch ----------
+# ---------- invalid input ----------
 
-class TestCalculateFinal:
-    def test_p_stufen_ignores_e_note(self):
-        """In P-Stufen, the formula is Startwert − Abzüge — e_note is irrelevant."""
-        with_e = calculate_final(mode="P_STUFEN", d_note=13.0, e_note=9.5, neutral=1.5)
-        without_e = calculate_final(mode="P_STUFEN", d_note=13.0, e_note=0.0, neutral=1.5)
-        assert with_e == without_e == pytest.approx(11.5)
-
-    def test_lk_uses_e_note(self):
-        result = calculate_final(mode="LK", d_note=4.5, e_note=8.7, neutral=0.3)
-        assert result == pytest.approx(12.9)
-
+class TestInvalid:
     def test_unknown_mode_raises(self):
-        with pytest.raises(ValueError, match="calculate_final.*calculate_p_stufen.*calculate_lk"):
-            calculate_final(mode="SOMETHING_NEW", d_note=4.5, e_note=8.7, neutral=0.3)
+        with pytest.raises(ValueError, match="unknown competition mode"):
+            calculate_final("SOMETHING_NEW", "4.5", "8.7", "0.3")
+
+    def test_floats_are_rejected(self):
+        with pytest.raises(TypeError):
+            calculate_final("LK", 4.5, "8.7", "0.3")
+
+    @pytest.mark.parametrize("d, e, neutral", [("4.1234", "8", "0"), ("4", "10.5", "0"), ("-1", "8", "0")])
+    def test_impossible_marks_are_rejected(self, d, e, neutral):
+        with pytest.raises(ValueError):
+            calculate_final("LK", d, e, neutral)
 
 
 # ---------- gender / apparatus validation ----------

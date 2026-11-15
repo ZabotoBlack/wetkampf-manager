@@ -23,7 +23,7 @@ DEMO_PERMS = [
 ROLE_PERMS = {
     "ADMIN": DEMO_PERMS,
     "JUDGE": ["submit:score"],
-    "COACH": ["manage:gymnasts"],
+    "COACH": ["manage:gymnasts", "manage:teams"],
 }
 
 PINS = {"ADMIN": "9999", "JUDGE": "1234", "COACH": "1111"}

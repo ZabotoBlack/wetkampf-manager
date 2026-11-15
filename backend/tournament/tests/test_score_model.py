@@ -3,6 +3,8 @@ Competition.mode. The previous (FastAPI) backend had this wired wrong and
 silently used the LK formula for P-Stufen too.
 """
 
+from decimal import Decimal
+
 import pytest
 
 from tournament.models import (
@@ -43,7 +45,7 @@ def test_score_save_uses_lk_formula_for_lk_competition(club, lk_competition):
         gymnast=gymnast, apparatus="Boden",
         d_note=4.5, e_note=8.7, neutral_deductions=0.3,
     )
-    assert float(score.final_score) == pytest.approx(12.9)
+    assert score.final_score == Decimal("12.900")
 
 
 @pytest.mark.django_db
@@ -54,7 +56,7 @@ def test_score_save_uses_p_stufen_formula_for_p_competition(club, p_competition)
         gymnast=gymnast, apparatus="Boden",
         d_note=13.0, e_note=9.5, neutral_deductions=1.5,
     )
-    assert float(score.final_score) == pytest.approx(11.5)
+    assert score.final_score == Decimal("11.500")
 
 
 @pytest.mark.django_db
@@ -64,4 +66,24 @@ def test_score_save_clamps_at_zero(club, lk_competition):
         gymnast=gymnast, apparatus="Boden",
         d_note=1.0, e_note=1.0, neutral_deductions=10.0,
     )
-    assert float(score.final_score) == 0.0
+    assert score.final_score == Decimal("0.000")
+
+
+@pytest.mark.django_db
+def test_score_is_exact_and_stored_with_three_decimals(club, lk_competition):
+    gymnast = _make_gymnast(club, lk_competition)
+    score = Score.objects.create(gymnast=gymnast, apparatus="Boden", d_note="4.1", e_note="8.625",
+                                 neutral_deductions="0")
+    score.refresh_from_db()
+    assert (score.e_note, score.final_score) == (Decimal("8.625"), Decimal("12.725"))
+
+
+@pytest.mark.django_db
+def test_impossible_e_note_is_rejected_by_the_api(club, lk_competition, django_user_model):
+    from rest_framework.test import APIClient
+    gymnast = _make_gymnast(club, lk_competition)
+    client = APIClient()
+    client.force_authenticate(django_user_model.objects.create_superuser("orga", password="orga-password-123"))
+    response = client.post("/api/scores/", {"gymnast": gymnast.id, "apparatus": "Boden", "d_note": "4",
+                                            "e_note": "10.5", "neutral_deductions": "0"}, format="json")
+    assert response.status_code == 400 and "e_note" in response.json()

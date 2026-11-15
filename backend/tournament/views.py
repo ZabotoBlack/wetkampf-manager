@@ -4,52 +4,26 @@ from django.contrib.auth import logout as django_logout
 from django.db.models import Sum
 from django.utils.decorators import method_decorator
 from django.views.decorators.csrf import ensure_csrf_cookie
-from rest_framework import permissions, viewsets
+from rest_framework import exceptions, permissions, viewsets
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from competition.auth import enforce_csrf
+from competition.security import client_key, login_limiter
+
 from . import models, serializers
+from .access import check_score_scope, user_contexts
 from .scoring import validate_gender_apparatus
 
 # ---------- helpers ----------
 
-ADMIN_PERMS = [
-    "manage:squads", "submit:score", "manage:gymnasts",
-    "manage:competitions", "manage:clubs", "manage:teams",
-    "manage:users", "manage:roles",
-]
-
-
 def serialize_user(user):
-    contexts = []
-    qs = (
-        user.context_roles
-        .select_related("role")
-        .prefetch_related("role__role_permissions__permission")
-    )
-    for ctx in qs:
-        perms = [rp.permission.name for rp in ctx.role.role_permissions.all()]
-        contexts.append({
-            "role": ctx.role.name,
-            "club_id": ctx.club_id,
-            "competition_id": ctx.competition_id,
-            "apparatus": ctx.apparatus,
-            "permissions": perms,
-        })
-    if user.is_superuser and not contexts:
-        contexts = [{
-            "role": "ADMIN",
-            "club_id": None,
-            "competition_id": None,
-            "apparatus": None,
-            "permissions": list(ADMIN_PERMS),
-        }]
     return {
         "user_id": user.id,
         "username": user.username,
-        "permissions": contexts,
+        "permissions": user_contexts(user),
     }
 
 
@@ -66,6 +40,10 @@ class CsrfView(APIView):
 @api_view(["POST"])
 @permission_classes([permissions.AllowAny])
 def login_view(request):
+    enforce_csrf(request)
+    key = "login:" + client_key(request)
+    if login_limiter.blocked(key):
+        raise exceptions.Throttled(detail="too many failed logins, wait a few minutes")
     pin = request.data.get("pin")
     username = request.data.get("username")
     password = request.data.get("password")
@@ -77,8 +55,10 @@ def login_view(request):
         user = authenticate(request, username=username, password=password)
 
     if user is None:
+        login_limiter.fail(key)
         return Response({"detail": "Invalid credentials"}, status=401)
 
+    login_limiter.reset(key)
     django_login(request, user)
     return Response(serialize_user(user))
 
@@ -109,16 +89,19 @@ def health(request):
 class ClubViewSet(viewsets.ModelViewSet):
     queryset = models.Club.objects.all()
     serializer_class = serializers.ClubSerializer
+    required_permission = "manage:clubs"
 
 
 class CompetitionViewSet(viewsets.ModelViewSet):
     queryset = models.Competition.objects.all()
     serializer_class = serializers.CompetitionSerializer
+    required_permission = "manage:competitions"
 
 
 class TeamViewSet(viewsets.ModelViewSet):
     queryset = models.Team.objects.select_related("club", "competition")
     serializer_class = serializers.TeamSerializer
+    required_permission = "manage:teams"
 
     def get_queryset(self):
         qs = super().get_queryset()
@@ -131,11 +114,13 @@ class TeamViewSet(viewsets.ModelViewSet):
 class SquadViewSet(viewsets.ModelViewSet):
     queryset = models.Squad.objects.all()
     serializer_class = serializers.SquadSerializer
+    required_permission = "manage:squads"
 
 
 class GymnastViewSet(viewsets.ModelViewSet):
     queryset = models.Gymnast.objects.select_related("team", "squad")
     serializer_class = serializers.GymnastSerializer
+    required_permission = "manage:gymnasts"
 
     def get_queryset(self):
         qs = super().get_queryset()
@@ -150,10 +135,22 @@ class ScoreViewSet(viewsets.ModelViewSet):
         "gymnast", "gymnast__team", "gymnast__team__competition", "judge",
     )
     serializer_class = serializers.ScoreSerializer
+    required_permission = "submit:score"
 
     def perform_create(self, serializer):
-        gymnast = serializer.validated_data["gymnast"]
-        apparatus = serializer.validated_data["apparatus"]
+        self._check(serializer)
+        judge = self.request.user if self.request.user.is_authenticated else None
+        serializer.save(judge=judge)
+
+    def perform_update(self, serializer):
+        self._check(serializer)
+        serializer.save()
+
+    def _check(self, serializer):
+        data = {**({"gymnast": serializer.instance.gymnast, "apparatus": serializer.instance.apparatus}
+                   if serializer.instance else {}), **serializer.validated_data}
+        gymnast, apparatus = data["gymnast"], data["apparatus"]
+        check_score_scope(self.request.user, gymnast, apparatus)
         if not validate_gender_apparatus(gymnast.gender, apparatus):
             raise ValidationError({
                 "apparatus": (
@@ -161,18 +158,18 @@ class ScoreViewSet(viewsets.ModelViewSet):
                     f"{gymnast.get_gender_display()} nicht zulässig."
                 )
             })
-        judge = self.request.user if self.request.user.is_authenticated else None
-        serializer.save(judge=judge)
 
 
 class RoleViewSet(viewsets.ModelViewSet):
     queryset = models.Role.objects.all()
     serializer_class = serializers.RoleSerializer
+    required_permission = "manage:roles"
 
 
 class PermissionViewSet(viewsets.ModelViewSet):
     queryset = models.Permission.objects.all()
     serializer_class = serializers.PermissionSerializer
+    required_permission = "manage:roles"
 
 
 class UserContextRoleViewSet(viewsets.ModelViewSet):
@@ -180,6 +177,7 @@ class UserContextRoleViewSet(viewsets.ModelViewSet):
         "user", "role", "club", "competition",
     )
     serializer_class = serializers.UserContextRoleSerializer
+    required_permission = "manage:users"
 
 
 # ---------- rankings ----------

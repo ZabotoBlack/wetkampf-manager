@@ -6,8 +6,9 @@ Role-based: Admins manage the tournament, Judges enter scores, Coaches see their
 ## Stack
 
 - **Frontend**: React 19 + TypeScript + Vite + Tailwind (CDN, dev mode)
-- **Backend**: Django 5 + DRF + Channels (WebSocket live rankings)
-- **DB**: PostgreSQL 16
+- **Backend**: Django 6 + DRF + Channels (WebSocket live rankings)
+- **Competition rules**: `backend/domain/` — framework-free, exact points, specified by the frozen tests in `backend/tests/spec/`
+- **DB**: PostgreSQL 18
 - **Proxy / TLS**: Caddy 2
 
 Frontend and backend ship together in a single image; Caddy reverse-proxies everything to it.
@@ -45,6 +46,19 @@ Also flip:
 - `DJANGO_ALLOWED_HOSTS=yourdomain.com`
 - `DJANGO_CSRF_TRUSTED_ORIGINS=https://yourdomain.com`
 
+With `DJANGO_DEBUG=0` the site is HTTPS-only: secure cookies, redirect to HTTPS (`DJANGO_SSL_REDIRECT`, default on) and HSTS (`DJANGO_HSTS_SECONDS`, default 3600). Behind Caddy, `TRUST_PROXY=true` (set in `docker-compose.yml`) makes login rate limits use the real client address.
+
+## Competition workflow (`/api/v2`)
+
+Registration, judging and results on the domain rules (P-Stufen, Kür modifiziert, E-Note averaging, rankings, titles):
+
+- **Staff:** `docker compose exec app python manage.py wk_staff <username> organiser` (roles: `organiser`, `head_judge`, `appeals`, `secretary`); a Django superuser acts as organiser. Login: `POST /api/v2/auth/staff`.
+- **Clubs:** the organiser creates an invite link per club (`POST /api/v2/competitions/<id>/club-invites`); clubs register gymnasts, judges, Boden music, or upload an Excel list (`entries-import`, template `entry-template.xlsx`).
+- **Judges:** per apparatus panel the organiser issues 6-digit seat PINs; judges log in with `POST /api/v2/auth/seat` and enter E marks, D1 confirms.
+- **Results and printing:** class results, titles, live events, results Excel, certificates (PDF onto pre-printed forms, with a calibration page).
+
+Competition state is an append-only journal (`wk_journal`), replayed on start-up; it is also the audit trail and the export (`GET /api/v2/competitions/<id>/export`). Run a single app process (the container does). `E_TOLERANCE` (default `0.5`) flags E marks that differ by more than that.
+
 ## Local frontend dev (without Docker)
 
 ```bash
@@ -61,7 +75,12 @@ Run the backend separately (e.g. `cd backend && DJANGO_SECRET_KEY=dev DATABASE_U
 ├── App.tsx, views/, components/, context/, services/   # React frontend
 ├── backend/
 │   ├── config/        # Django project (settings, urls, asgi)
-│   └── tournament/    # The app: models, DRF views, admin, Channels, scoring
+│   ├── tournament/    # Clubs, teams, gymnasts, scores, rankings (/api/)
+│   ├── competition/   # Registration, judging, results, files (/api/v2/), journal
+│   ├── domain/        # Competition rules (framework-free)
+│   ├── fileio/        # Excel import/export, certificate PDF
+│   └── tests/spec/    # Frozen executable specification (hash-locked)
+├── docs/              # Plan, spec changelog, CI design
 ├── Dockerfile         # Multi-stage: node build → python runtime
 ├── Caddyfile          # Reverse proxy + TLS
 ├── docker-compose.yml # caddy + app + db
