@@ -4,6 +4,17 @@
 {$SITE_ADDRESS::80} {
     encode gzip zstd
 
+    # Browser hardening for every response (SPA, API, admin, static files). The Content
+    # Security Policy, HSTS, X-Frame-Options and Referrer-Policy come from Django.
+    header {
+        -Server
+        X-Content-Type-Options nosniff
+        Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
+        Cross-Origin-Opener-Policy same-origin
+        Cross-Origin-Resource-Policy same-origin
+        Cross-Origin-Embedder-Policy require-corp
+    }
+
     reverse_proxy app:8000 {
         header_up X-Forwarded-Proto {scheme}
         header_up X-Forwarded-Host {host}
