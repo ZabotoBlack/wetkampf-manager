@@ -10,7 +10,7 @@ COPY . .
 RUN npm run build
 
 # ---- Stage 2: Django + SPA in one image ----
-FROM python:3.13-slim
+FROM python:3.15-slim
 
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
