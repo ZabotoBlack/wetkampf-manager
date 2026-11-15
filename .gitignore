@@ -41,3 +41,9 @@ backend/build.sqlite3
 
 # Backups (host-mounted WAL + dumps)
 backups/
+
+# Coverage and scan output
+.coverage
+coverage.xml
+htmlcov/
+zap/

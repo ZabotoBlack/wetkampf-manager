@@ -68,6 +68,19 @@ Run the backend separately (e.g. `cd backend && DJANGO_SECRET_KEY=dev DATABASE_U
 └── .env.example
 ```
 
+## Tests, code quality and security scanning
+
+Backend tests: `cd backend && pytest` (coverage: `pytest --cov=.`).
+
+| Workflow | What it checks | When |
+|---|---|---|
+| `sonarqube.yml` | SonarQube Cloud: code quality, SAST (vulnerabilities, security hotspots), line + branch coverage | PRs, `main` |
+| `security.yml` | gitleaks (secrets in history), pip-audit + npm audit (dependencies), Trivy (Dockerfile, compose, image) | PRs, `main`, weekly |
+| `dast.yml` | OWASP ZAP against the compose stack: baseline scan of the web app, active API scan from a generated OpenAPI description | `main`, weekly, manual |
+| `dependabot.yml` | Update PRs for pip, npm, Docker images and GitHub Actions | weekly + on advisories |
+
+SonarQube Cloud setup (once): import the repo at sonarcloud.io, switch *Administration → Analysis Method → Automatic Analysis* **off**, set *Administration → New Code* to **Number of days** (30), and add a project analysis token as repository secret `SONAR_TOKEN`. Keep the default quality gate *Sonar way* (new code only). Optional: require the checks *SonarCloud Code Analysis* and `security` in branch protection for `main`.
+
 ## Backups
 
 Postgres WAL is archived to `./backups/wal/` (host-mounted). For point-in-time dumps:

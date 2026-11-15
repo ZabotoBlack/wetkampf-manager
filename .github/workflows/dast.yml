@@ -1,0 +1,97 @@
+name: dast
+
+# Dynamic testing (DAST) with OWASP ZAP against the real stack (Caddy + Django + Postgres)
+# started with docker compose, with production settings (DJANGO_DEBUG=0):
+#   - baseline scan (passive) of the web app: headers, cookies, information leaks
+#   - API scan (active) of /api, driven by an OpenAPI description generated from the
+#     Django REST framework views at build time
+# Unauthenticated for now, so it covers login, public endpoints and error handling.
+# Reports are attached to the workflow run as the artifact "zap-reports".
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "41 3 * * 1"      # weekly
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  ZAP_IMAGE: zaproxy/zap-stable:2.17.0
+  TARGET: http://localhost
+
+jobs:
+  zap:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Throwaway settings for the test stack
+        run: |
+          {
+            echo "POSTGRES_USER=turnier"
+            echo "POSTGRES_PASSWORD=$(openssl rand -hex 24)"
+            echo "POSTGRES_DB=turnier"
+            echo "DJANGO_SECRET_KEY=$(openssl rand -hex 32)"
+            echo "DJANGO_DEBUG=0"
+            echo "DJANGO_ALLOWED_HOSTS=localhost,127.0.0.1,app"
+            echo "DJANGO_CSRF_TRUSTED_ORIGINS=http://localhost,http://127.0.0.1"
+            echo "SITE_ADDRESS=:80"
+          } > .env
+
+      - name: Start stack
+        run: docker compose up -d --build
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+
+      - name: OpenAPI description of /api
+        working-directory: backend
+        env:
+          DJANGO_DEBUG: "1"
+          DJANGO_SECRET_KEY: schema-only
+          DATABASE_URL: sqlite:///schema.sqlite3
+        run: |
+          pip install -r requirements.txt inflection==0.5.1 uritemplate==4.2.0 pyyaml==6.0.2
+          mkdir -p ../zap && chmod 777 ../zap
+          python manage.py generateschema --format openapi-json > ../zap/openapi.json
+
+      - name: Wait for the app
+        run: |
+          for i in $(seq 1 60); do
+            curl -sf "$TARGET/api/health" && exit 0
+            sleep 3
+          done
+          docker compose ps
+          docker compose logs app
+          exit 1
+
+      - name: ZAP baseline scan (web app, passive)
+        run: |
+          docker run --rm --network host -v "$PWD/zap:/zap/wrk:rw" "$ZAP_IMAGE" \
+            zap-baseline.py -t "$TARGET" -r baseline.html -J baseline.json -I
+
+      - name: ZAP API scan (/api, active)
+        if: always()
+        run: |
+          docker run --rm --network host -v "$PWD/zap:/zap/wrk:rw" "$ZAP_IMAGE" \
+            zap-api-scan.py -t openapi.json -f openapi -O "$TARGET" -r api.html -J api.json -I
+
+      - name: App log
+        if: always()
+        run: docker compose logs app > zap/app.log 2>&1 || true
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: zap-reports
+          path: zap/
+          retention-days: 30
+
+      - name: Stop stack
+        if: always()
+        run: docker compose down -v
