@@ -1,4 +1,7 @@
+from decimal import Decimal
+
 from django.contrib.auth.models import AbstractUser
+from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from simple_history.models import HistoricalRecords
 
@@ -161,11 +164,13 @@ class Score(models.Model):
         Gymnast, on_delete=models.CASCADE, related_name="scores"
     )
     apparatus = models.CharField(max_length=32, choices=Apparatus.choices)
-    d_note = models.DecimalField(max_digits=5, decimal_places=2, default=0)
-    e_note = models.DecimalField(max_digits=5, decimal_places=2, default=0)
-    neutral_deductions = models.DecimalField(
-        max_digits=5, decimal_places=2, default=0
-    )
+    # Exact points with 3 decimals (domain.points); E-Note between 0 and 10.
+    d_note = models.DecimalField(max_digits=6, decimal_places=3, default=0,
+                                 validators=[MinValueValidator(0)])
+    e_note = models.DecimalField(max_digits=6, decimal_places=3, default=0,
+                                 validators=[MinValueValidator(0), MaxValueValidator(10)])
+    neutral_deductions = models.DecimalField(max_digits=6, decimal_places=3, default=0,
+                                             validators=[MinValueValidator(0)])
     final_score = models.DecimalField(max_digits=6, decimal_places=3, default=0)
     timestamp = models.DateTimeField(auto_now_add=True)
     judge = models.ForeignKey(
@@ -186,11 +191,16 @@ class Score(models.Model):
 
     def save(self, *args, **kwargs):
         from .scoring import calculate_final
-        mode = self.gymnast.team.competition.mode
+
+        # Values assigned in Python may still be int/float/str; normalise them through the
+        # field (as the database would) before the domain computes the Endnote.
+        for name in ("d_note", "e_note", "neutral_deductions"):
+            field = self._meta.get_field(name)
+            setattr(self, name, field.to_python(getattr(self, name)).quantize(Decimal("0.001")))
         self.final_score = calculate_final(
-            mode=mode,
-            d_note=float(self.d_note),
-            e_note=float(self.e_note),
-            neutral=float(self.neutral_deductions),
+            mode=self.gymnast.team.competition.mode,
+            d_note=self.d_note,
+            e_note=self.e_note,
+            neutral=self.neutral_deductions,
         )
         super().save(*args, **kwargs)

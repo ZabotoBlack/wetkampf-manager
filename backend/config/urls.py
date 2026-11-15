@@ -4,6 +4,7 @@ from django.views.generic import TemplateView
 
 urlpatterns = [
     path("admin/", admin.site.urls),
+    path("api/v2/", include("competition.urls")),
     path("api/", include("tournament.urls")),
     re_path(
         r"^(?!api/|admin/|static/|media/|ws/).*$",

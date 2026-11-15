@@ -20,11 +20,8 @@ def broadcast_score(sender, instance, **kwargs):
         "payload": {
             "gymnast_id": instance.gymnast_id,
             "apparatus": instance.apparatus,
-            "final_score": (
-                float(instance.final_score)
-                if instance.final_score is not None
-                else None
-            ),
+            # points travel as strings ("13.800"), never as floats
+            "final_score": None if instance.final_score is None else str(instance.final_score),
         },
     }
     try:

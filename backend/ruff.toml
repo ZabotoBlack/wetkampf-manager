@@ -1,7 +1,9 @@
 # Python lint rules for the backend (run in CI: `ruff check backend`).
 target-version = "py313"
 line-length = 120
-extend-exclude = ["*/migrations/*"]
+# Frozen, hash-locked specification (tests/spec, conftest.py, tools/spec_lock.py) is
+# never edited, so it is not linted either. Generated migrations are skipped.
+extend-exclude = ["*/migrations/*", "tests/spec", "conftest.py", "tools/spec_lock.py"]
 
 [lint]
 # pycodestyle, pyflakes, isort, bugbear, pyupgrade, Django, bandit (security)
