@@ -35,19 +35,28 @@ for them.
 ### `dast.yml`
 
 Starts Caddy + Django + Postgres with `docker compose` and production settings
-(`DJANGO_DEBUG=0`, HTTPS via Caddy's internal CA for `localhost`), then runs
+(`DJANGO_DEBUG=0`, HTTPS via Caddy's internal CA for `wettkampf.localhost` — Java/ZAP
+sends no TLS server name for a bare `localhost`), then runs
 
 - ZAP **baseline** (passive) against the web app, and
 - ZAP **API scan** (active) against `/api`, driven by an OpenAPI description generated
   from the Django REST framework views.
 
 Reports (HTML/JSON) are attached to the run as `zap-reports` for 14 days. The scan is
-unauthenticated for now and reports findings without failing the run (`-I`).
+unauthenticated for now and reports findings without failing the run (`-I`). A newer
+push cancels a running scan. It can also be started on any branch: *Actions → dast →
+Run workflow*.
+
+Accepted finding: `csrftoken` without HttpOnly — the frontend reads it to send the CSRF
+header (Django's design).
 
 ## Supply chain rules
 
 - Third-party actions are pinned to a full commit SHA (version in a comment); Dependabot
-  updates the pins. New versions are adopted only when they are at least two weeks old.
+  updates the pins. New versions are adopted only when they are at least two weeks old
+  (Dependabot `cooldown: 14` days).
+- Runtime upgrades (Python and Node minor/major images, Postgres major) are deliberate:
+  Dependabot ignores them; CI versions and lock files change in the same PR.
 - Tool images (gitleaks, Trivy, ZAP) are pinned to a version.
 - Python: `backend/requirements*.in` are compiled to lock files with hashes by
   pip-tools on Python 3.13 (command in the header of `requirements.in`). Every install
