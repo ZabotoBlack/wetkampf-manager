@@ -1,7 +1,8 @@
 name: dast
 
 # Dynamic testing (DAST) with OWASP ZAP against the real stack (Caddy + Django + Postgres)
-# started with docker compose, with production settings (DJANGO_DEBUG=0):
+# started with docker compose, with production settings (DJANGO_DEBUG=0, HTTPS through
+# Caddy's internal CA for "localhost"; ZAP accepts the self-signed certificate):
 #   - baseline scan (passive) of the web app: headers, cookies, information leaks
 #   - API scan (active) of /api, driven by an OpenAPI description generated from the
 #     Django REST framework views at build time
@@ -20,7 +21,7 @@ permissions:
 
 env:
   ZAP_IMAGE: zaproxy/zap-stable:2.17.0
-  TARGET: http://localhost
+  TARGET: https://localhost
 
 jobs:
   zap:
@@ -38,8 +39,8 @@ jobs:
             echo "DJANGO_SECRET_KEY=$(openssl rand -hex 32)"
             echo "DJANGO_DEBUG=0"
             echo "DJANGO_ALLOWED_HOSTS=localhost,127.0.0.1,app"
-            echo "DJANGO_CSRF_TRUSTED_ORIGINS=http://localhost,http://127.0.0.1"
-            echo "SITE_ADDRESS=:80"
+            echo "DJANGO_CSRF_TRUSTED_ORIGINS=https://localhost"
+            echo "SITE_ADDRESS=localhost"
           } > .env
 
       - name: Start stack
@@ -56,14 +57,16 @@ jobs:
           DJANGO_SECRET_KEY: schema-only
           DATABASE_URL: sqlite:///schema.sqlite3
         run: |
-          pip install -r requirements.txt inflection==0.5.1 uritemplate==4.2.0 pyyaml==6.0.2
-          mkdir -p ../zap && chmod 777 ../zap
+          pip install --require-hashes --only-binary :all: -r requirements-dev.txt
+          mkdir -p ../zap
           python manage.py generateschema --format openapi-json > ../zap/openapi.json
+          # The ZAP container runs as user "zap" (uid 1000) and writes its reports here.
+          sudo chown -R 1000:1000 ../zap
 
       - name: Wait for the app
         run: |
           for i in $(seq 1 60); do
-            curl -sf "$TARGET/api/health" && exit 0
+            curl -ksf "$TARGET/api/health" && exit 0       # -k: Caddy's internal test CA
             sleep 3
           done
           docker compose ps
@@ -83,7 +86,7 @@ jobs:
 
       - name: App log
         if: always()
-        run: docker compose logs app > zap/app.log 2>&1 || true
+        run: docker compose logs app 2>&1 | sudo tee zap/app.log > /dev/null || true
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()

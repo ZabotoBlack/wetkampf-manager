@@ -27,10 +27,11 @@ RUN groupadd --system appgroup \
 
 WORKDIR /app
 
+# Lock file with exact versions and hashes; wheels only, so no package setup scripts run.
 # pip is only needed at build time; removing it also removes its vendored libraries
 # (urllib3, msgpack, pkg_resources), which otherwise ship with known vulnerabilities.
 COPY backend/requirements.txt ./
-RUN pip install -r requirements.txt \
+RUN pip install --require-hashes --only-binary :all: -r requirements.txt \
     && python -m pip uninstall -y pip
 
 COPY backend/ ./

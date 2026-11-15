@@ -1,0 +1,11 @@
+# Development and CI tools. Lock: requirements-dev.txt (see requirements.in for the command).
+-c requirements.txt
+-r requirements.in
+pytest==9.0.3
+pytest-django==4.12.0
+pytest-cov==7.1.0
+pip-audit==2.10.1
+# OpenAPI description for the ZAP API scan (manage.py generateschema)
+inflection==0.5.1
+uritemplate==4.2.0
+pyyaml==6.0.2

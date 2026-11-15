@@ -70,7 +70,9 @@ Run the backend separately (e.g. `cd backend && DJANGO_SECRET_KEY=dev DATABASE_U
 
 ## Tests, code quality and security scanning
 
-Backend tests: `cd backend && pytest` (coverage: `pytest --cov=.`).
+Backend tests: `cd backend && pip install --require-hashes -r requirements-dev.txt && pytest` (coverage: `pytest --cov=.`).
+
+Python dependencies are locked: edit `backend/requirements.in` / `requirements-dev.in` and regenerate the lock files `requirements.txt` / `requirements-dev.txt` (exact versions + hashes) with pip-tools on Python 3.13 — the command is in the header of `requirements.in`. CI and the Docker image install them with `--require-hashes --only-binary :all:`. Dependabot updates both files.
 
 | Workflow | What it checks | When |
 |---|---|---|

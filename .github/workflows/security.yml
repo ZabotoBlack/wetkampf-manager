@@ -43,7 +43,7 @@ jobs:
           python-version: "3.13"
       - name: pip-audit (backend)
         run: |
-          pip install pip-audit==2.10.1
+          pip install --require-hashes --only-binary :all: -r backend/requirements-dev.txt
           pip-audit --requirement backend/requirements.txt --requirement backend/requirements-dev.txt --strict
       - name: npm audit (frontend, shipped dependencies)
         if: always()
