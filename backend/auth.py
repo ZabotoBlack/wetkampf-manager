@@ -2,7 +2,7 @@ import os
 import jwt
 from datetime import datetime, timedelta, timezone
 from typing import Optional, List, Dict, Any
-from fastapi import Depends, HTTPException, Request, status
+from fastapi import HTTPException, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
 from sqlalchemy.orm import selectinload
@@ -11,8 +11,11 @@ import models
 ENV = os.getenv("ENV", "development")
 SECRET_KEY = os.getenv("SECRET_KEY")
 
+# Development-only fallback; production refuses to start with it (main.lifespan).
+DEV_SECRET_KEY = "insecure-dev-secret-change-me-not-for-production"
+
 if ENV.lower() == "development" and not SECRET_KEY:
-    SECRET_KEY = "insecure-dev-secret-change-me"
+    SECRET_KEY = DEV_SECRET_KEY
 
 if ENV.lower() != "development" and not SECRET_KEY:
     raise RuntimeError("SECRET_KEY must be set when ENV is not 'development'")
@@ -67,34 +70,6 @@ def decode_token(token: str, expected_type: str = "access") -> dict:
     if token_type != expected_type:
         raise jwt.InvalidTokenError("Invalid token type")
     return payload
-
-async def get_current_user(request: Request, db: AsyncSession = None):
-    # This is a placeholder, db dependency needs to be passed properly from main.py
-    # We will inject db in the actual route or dependency wrapper
-    token = get_request_token(request)
-    credentials_exception = HTTPException(
-        status_code=status.HTTP_401_UNAUTHORIZED,
-        detail="Could not validate credentials",
-        headers={"WWW-Authenticate": "Bearer"},
-    )
-    if not token:
-        raise credentials_exception
-    try:
-        payload = decode_token(token, expected_type="access")
-        user_id: str = payload.get("sub")
-        if user_id is None:
-            raise credentials_exception
-    except jwt.InvalidTokenError:
-        raise credentials_exception
-    
-    if db is None:
-        return payload # Just return payload if db is not provided
-        
-    result = await db.execute(select(models.User).where(models.User.id == int(user_id)))
-    user = result.scalars().first()
-    if user is None:
-        raise credentials_exception
-    return user
 
 async def get_user_permissions(user_id: int, db: AsyncSession) -> List[Dict[str, Any]]:
     # Fetch user context roles with roles and permissions

@@ -4,7 +4,7 @@ from __future__ import annotations
 import os
 from dataclasses import dataclass
 
-_DEV_SECRET = "insecure-dev-secret-change-me"
+_DEV_SECRET = "insecure-dev-secret-change-me-not-for-production"
 
 
 @dataclass(frozen=True)

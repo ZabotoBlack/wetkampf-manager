@@ -1,9 +1,11 @@
-from fastapi import FastAPI, HTTPException, Depends, Request, Response, status
+from fastapi import FastAPI, HTTPException, Depends, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 from sqlalchemy.orm import sessionmaker, selectinload
 from sqlalchemy.future import select
 from pydantic import BaseModel, ConfigDict, Field
+from decimal import Decimal
 from typing import List, Optional
 from datetime import datetime, timedelta, timezone
 from contextlib import asynccontextmanager
@@ -11,16 +13,20 @@ import secrets
 from slowapi import Limiter, _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 from slowapi.util import get_remote_address
-from passlib.context import CryptContext
+from sqlalchemy.exc import IntegrityError
+import bcrypt
 import jwt
 import logging
 import os
 import models
 from scoring import ScoringService
 from api import create_api
+from api.security import DUMMY_HASH, hash_password, verify_password
+from domain.scoring import final_score
 from auth import (
     ACCESS_COOKIE_NAME,
     ACCESS_TOKEN_EXPIRE_MINUTES,
+    DEV_SECRET_KEY,
     REFRESH_COOKIE_NAME,
     REFRESH_TOKEN_EXPIRE_MINUTES,
     RequirePermission,
@@ -29,6 +35,7 @@ from auth import (
     create_refresh_token,
     decode_token,
     get_request_token,
+    get_user_permissions,
 )
 
 # --- Config ---
@@ -60,8 +67,6 @@ if not DATABASE_URL:
     else:
         DATABASE_URL = f"postgresql+asyncpg://{db_user}@{db_host}:{db_port}/{db_name}"
 
-pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
-
 limiter = Limiter(key_func=get_remote_address)
 logger = logging.getLogger(__name__)
 
@@ -73,7 +78,7 @@ AsyncSessionLocal = sessionmaker(engine, class_=AsyncSession, expire_on_commit=F
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     if IS_PRODUCTION:
-        if SECRET_KEY == "insecure-dev-secret-change-me" or len(SECRET_KEY) < 32:
+        if SECRET_KEY == DEV_SECRET_KEY or len(SECRET_KEY) < 32:
             raise RuntimeError("SECRET_KEY must be set to a strong value in production")
         if ENABLE_DEMO_AUTH:
             raise RuntimeError("ENABLE_DEMO_AUTH cannot be enabled in production")
@@ -93,6 +98,14 @@ app = FastAPI(title="Turnwettkampf-Manager API", lifespan=lifespan)
 app.mount("/api", create_api())
 app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
+
+
+async def _conflict(_: Request, __: IntegrityError):
+    # Unique names (roles, permissions, clubs …) and references: the request clashes with stored data.
+    return JSONResponse(status_code=409, content={"detail": "Conflicts with existing data"})
+
+
+app.add_exception_handler(IntegrityError, _conflict)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=CORS_ORIGINS,
@@ -166,6 +179,33 @@ def require_csrf(request: Request):
         raise HTTPException(status_code=403, detail="Invalid CSRF token")
 
 
+def _check_pin(user: Optional[models.User], pin: str) -> bool:
+    """Verify a login PIN. Stored form: scrypt hash (current), bcrypt hash (older
+    installations) or plain PIN (seeded users). Older forms are upgraded to scrypt and
+    the plain PIN is removed on the first successful login."""
+    if user is None:
+        verify_password(pin, DUMMY_HASH)          # same work as for a wrong PIN
+        return False
+    stored = user.password_hash
+    if stored and stored.startswith("scrypt$"):
+        return verify_password(pin, stored)
+    if stored and stored.startswith("$2"):
+        ok = bcrypt.checkpw(pin.encode(), stored.encode())
+    elif stored is None and user.pin:
+        ok = secrets.compare_digest(user.pin, pin)
+    else:
+        ok = False
+    if ok:
+        user.password_hash = hash_password(pin)
+        user.pin = None
+    return ok
+
+
+def _as_utc(value: datetime) -> datetime:
+    """SQLite returns naive datetimes; they are stored as UTC."""
+    return value if value.tzinfo else value.replace(tzinfo=timezone.utc)
+
+
 async def create_refresh_session(db: AsyncSession, token_id: str, subject: str, user_id: Optional[int]):
     session = models.RefreshSession(
         token_id=token_id,
@@ -224,9 +264,10 @@ class GymnastCreate(BaseModel):
 class ScoreSubmit(BaseModel):
     gymnast_id: int = Field(..., gt=0)
     apparatus: str = Field(..., min_length=1, max_length=64)
-    d_note: float = Field(..., ge=0, le=20)
-    e_note: float = Field(..., ge=0, le=20)
-    neutral: float = Field(..., ge=0, le=20)
+    # Exact points (max. 3 decimals), computed by domain.scoring like everywhere else.
+    d_note: Decimal = Field(..., ge=0, le=20, decimal_places=3)
+    e_note: Decimal = Field(..., ge=0, le=10, decimal_places=3)
+    neutral: Decimal = Field(..., ge=0, le=20, decimal_places=3)
     judge_pin: Optional[str] = None # To link to user
 
 class AuthLogin(BaseModel):
@@ -324,16 +365,8 @@ class ScoreOut(BaseModel):
 async def login(request: Request, response: Response, auth: AuthLogin, db: AsyncSession = Depends(get_db)):
     result = await db.execute(select(models.User).where(models.User.username == auth.username))
     user = result.scalars().first()
-    authenticated = False
+    authenticated = _check_pin(user, auth.pin)
 
-    if user:
-        if user.password_hash:
-            authenticated = pwd_context.verify(auth.pin, user.password_hash)
-        elif user.pin:
-            authenticated = secrets.compare_digest(user.pin, auth.pin)
-            if authenticated:
-                user.password_hash = pwd_context.hash(auth.pin)
-    
     if not authenticated:
         # Demo auth is explicit opt-in and never enabled in production.
         if ENABLE_DEMO_AUTH and auth.pin in ["9999", "1234", "1111"]:
@@ -405,29 +438,7 @@ async def login(request: Request, response: Response, auth: AuthLogin, db: Async
             
         raise HTTPException(status_code=401, detail="Invalid credentials")
         
-    # Real user login
-    # Fetch roles and permissions
-    query = (
-        select(models.UserContextRole)
-        .where(models.UserContextRole.user_id == user.id)
-        .options(
-            selectinload(models.UserContextRole.role).selectinload(models.Role.permissions)
-        )
-    )
-    res = await db.execute(query)
-    context_roles = res.scalars().all()
-    
-    permissions = []
-    for cr in context_roles:
-        perms = [p.name for p in cr.role.permissions]
-        permissions.append({
-            "role": cr.role.name,
-            "club_id": cr.club_id,
-            "competition_id": cr.competition_id,
-            "apparatus": cr.apparatus,
-            "permissions": perms
-        })
-        
+    permissions = await get_user_permissions(user.id, db)
     access_token_expires = timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
     access_token = create_access_token(
         data={"sub": str(user.id), "username": user.username, "permissions": permissions},
@@ -519,34 +530,14 @@ async def refresh_auth(request: Request, response: Response, db: AsyncSession = 
     refresh_session = refresh_session_result.scalars().first()
     if not refresh_session:
         raise HTTPException(status_code=401, detail="Invalid token")
-    if refresh_session.expires_at <= datetime.now(timezone.utc):
+    if _as_utc(refresh_session.expires_at) <= datetime.now(timezone.utc):
         refresh_session.revoked = True
         refresh_session.revoked_at = datetime.now(timezone.utc)
+        await db.commit()       # get_db rolls back on the exception below; keep the revocation
         raise HTTPException(status_code=401, detail="Invalid token")
 
-    permissions = []
     username = payload.get("username", "")
-
-    if int(user_id) > 0:
-        query = (
-            select(models.UserContextRole)
-            .where(models.UserContextRole.user_id == int(user_id))
-            .options(
-                selectinload(models.UserContextRole.role).selectinload(models.Role.permissions)
-            )
-        )
-        res = await db.execute(query)
-        context_roles = res.scalars().all()
-
-        for cr in context_roles:
-            perms = [p.name for p in cr.role.permissions]
-            permissions.append({
-                "role": cr.role.name,
-                "club_id": cr.club_id,
-                "competition_id": cr.competition_id,
-                "apparatus": cr.apparatus,
-                "permissions": perms,
-            })
+    permissions = await get_user_permissions(int(user_id), db) if int(user_id) > 0 else []
 
     access_token = create_access_token(
         data={"sub": str(user_id), "username": username, "permissions": permissions},
@@ -789,9 +780,7 @@ async def submit_score(request: Request, score: ScoreSubmit, db: AsyncSession = 
     if allowed_clubs and gymnast.team.club_id not in allowed_clubs:
         raise HTTPException(status_code=403, detail="Insufficient permissions")
 
-    # Calculate Final Score
-    # Note: In a real implementation, we would call backend.scoring logic here
-    final = score.d_note + score.e_note - score.neutral
+    result = final_score(score.d_note, score.e_note, score.neutral)
     
     # Resolve judge from token only when it points to a real persisted user.
     judge_id = None
@@ -811,15 +800,15 @@ async def submit_score(request: Request, score: ScoreSubmit, db: AsyncSession = 
     new_score = models.Score(
         gymnast_id=score.gymnast_id,
         apparatus=score.apparatus,
-        d_note=score.d_note,
-        e_note=score.e_note,
-        neutral_deductions=score.neutral,
-        final_score=final,
+        d_note=float(result.d),
+        e_note=float(result.e),
+        neutral_deductions=float(result.neutral),
+        final_score=float(result.final),
         judge_id=judge_id
     )
     db.add(new_score)
     await db.commit()
-    return {"status": "ok", "final_score": final}
+    return {"status": "ok", "final_score": float(result.final)}
 
 @app.get("/scores", response_model=List[ScoreOut])
 async def get_scores(skip: int = 0, limit: int = 100, db: AsyncSession = Depends(get_db), _: dict = Depends(get_authenticated_payload)):

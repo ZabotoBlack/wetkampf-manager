@@ -5,6 +5,11 @@ import datetime
 
 Base = declarative_base()
 
+
+def utc_now_naive() -> datetime.datetime:
+    """Current UTC time for the timezone-less DateTime columns (stored as UTC)."""
+    return datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None)
+
 class Gender(str, enum.Enum):
     MALE = "M"
     FEMALE = "F"
@@ -72,7 +77,7 @@ class Competition(Base):
     __tablename__ = "competitions"
     id = Column(Integer, primary_key=True, index=True)
     name = Column(String)
-    date = Column(DateTime, default=datetime.datetime.utcnow)
+    date = Column(DateTime, default=utc_now_naive)
     active = Column(Boolean, default=True)
     
     teams = relationship("Team", back_populates="competition")
@@ -136,7 +141,7 @@ class Score(Base):
     neutral_deductions = Column(Float, default=0.0)
     final_score = Column(Float, nullable=False)
     
-    timestamp = Column(DateTime, default=datetime.datetime.utcnow)
+    timestamp = Column(DateTime, default=utc_now_naive)
     
     judge_id = Column(Integer, ForeignKey("users.id"), nullable=True)
     judge = relationship("User", back_populates="scores_judged")

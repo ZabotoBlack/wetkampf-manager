@@ -23,7 +23,10 @@
 - Backend install: `pip install -r backend/requirements.txt`
 - Backend run (local): `uvicorn main:app --host 0.0.0.0 --port 8000` (run from [backend/](backend/))
 - Full stack (Docker): `docker-compose up --build`
-- There are currently no configured automated test or lint scripts in this repository.
+- Backend tests (run in [backend/](backend/)): `pytest`; with coverage: `pytest --cov=.`
+  - `tests/spec/` frozen domain specification, `tests/api/` competition API v2, `tests/legacy/` the legacy app in `main.py`.
+  - Legacy tests follow the same rules as the rest: behaviour-first, each cites its source, HTTP only; where legacy code disagrees with the domain (e.g. scoring), the domain wins and the code is fixed.
+- No frontend tests or lint scripts are configured yet.
 
 ## Conventions
 - Keep API calls relative (for proxy compatibility), e.g. `/auth`, `/scores`, `/rankings`.
