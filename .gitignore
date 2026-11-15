@@ -26,3 +26,9 @@ dist-ssr
 # Python
 __pycache__/
 .pytest_cache/
+
+# Coverage and scan output
+.coverage
+coverage.xml
+htmlcov/
+zap/

@@ -1,0 +1,77 @@
+name: dast
+
+# Dynamic testing (DAST) with OWASP ZAP against the real stack (Caddy + backend + Postgres)
+# started with docker compose, as in production:
+#   - baseline scan (passive) of the web app: headers, cookies, information leaks
+#   - API scan (active) of /api, driven by the OpenAPI description FastAPI generates
+# Unauthenticated for now, so it covers login, public endpoints and error handling.
+# Reports are attached to the workflow run as the artifact "zap-reports".
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "41 3 * * 1"      # weekly
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  ZAP_IMAGE: zaproxy/zap-stable:2.17.0
+  TARGET: https://localhost
+
+jobs:
+  zap:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Throwaway secrets for the test stack
+        run: |
+          {
+            echo "DB_PASSWORD=$(openssl rand -hex 24)"
+            echo "SECRET_KEY=$(openssl rand -hex 32)"
+            echo "CADDY_SITE_ADDRESS=localhost"
+          } > .env
+
+      - name: Start stack
+        run: docker compose up -d --build
+
+      - name: Wait for the API
+        run: |
+          for i in $(seq 1 60); do
+            curl -ksf "$TARGET/api/health" && exit 0
+            sleep 3
+          done
+          docker compose ps
+          docker compose logs backend
+          exit 1
+
+      - name: ZAP baseline scan (web app, passive)
+        run: |
+          mkdir -p zap && chmod 777 zap
+          docker run --rm --network host -v "$PWD/zap:/zap/wrk:rw" "$ZAP_IMAGE" \
+            zap-baseline.py -t "$TARGET" -r baseline.html -J baseline.json -I
+
+      - name: ZAP API scan (/api, active)
+        if: always()
+        run: |
+          docker run --rm --network host -v "$PWD/zap:/zap/wrk:rw" "$ZAP_IMAGE" \
+            zap-api-scan.py -t "$TARGET/api/openapi.json" -f openapi -r api.html -J api.json -I
+
+      - name: Backend log
+        if: always()
+        run: docker compose logs backend > zap/backend.log 2>&1 || true
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: zap-reports
+          path: zap/
+          retention-days: 30
+
+      - name: Stop stack
+        if: always()
+        run: docker compose down -v

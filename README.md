@@ -127,6 +127,28 @@ Use one of these approaches:
 - Refresh endpoint is rate-limited more strictly and score submission has per-minute limits.
 - Token issuance now uses timezone-aware UTC timestamps consistently.
 
+## Code Quality and Security Scanning
+
+| Workflow | What it checks | When |
+|---|---|---|
+| `spec.yml` | Spec lock + executable specification | every push / PR |
+| `sonarqube.yml` | SonarQube Cloud: code quality, SAST (vulnerabilities, security hotspots), coverage | PRs, `main` |
+| `security.yml` | gitleaks (secrets in history), pip-audit + npm audit (dependencies), Trivy (Dockerfiles, compose, images) | PRs, `main`, weekly |
+| `dast.yml` | OWASP ZAP against the compose stack: baseline scan of the web app, active API scan from `/api/openapi.json` | `main`, weekly, manual |
+| `dependabot.yml` | Update PRs for pip, npm, Docker images and GitHub Actions | weekly + on advisories |
+
+One-time setup for SonarQube Cloud:
+
+1. Sign in at [sonarcloud.io](https://sonarcloud.io) with GitHub, create the organization and import this repository.
+2. In the project: *Administration → Analysis Method* → switch **Automatic Analysis off** (analysis runs in GitHub Actions so it includes test coverage).
+3. *My Account → Security* → generate a token; add it in GitHub as repository secret `SONAR_TOKEN` (*Settings → Secrets and variables → Actions*).
+4. If the organization or project key differ from `sonar-project.properties`, adjust them there.
+5. *Administration → New Code* → **Number of days** (30, the default; recommended by Sonar for continuous delivery). Switch to **Previous version** once releases are versioned via `sonar.projectVersion`. Pull requests always count their own changes as new code.
+6. Keep the default quality gate *Sonar way* (it checks new code only).
+7. Optional: in GitHub branch protection for `main`, require the checks *SonarCloud Code Analysis*, `spec` and `security`.
+
+Coverage locally: `cd backend && pytest --cov=. --cov-report=term` (CI runs from the repo root, see `sonarqube.yml`).
+
 ## Session Maintenance
 
 - Expired/revoked refresh sessions are cleaned on backend startup.

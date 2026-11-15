@@ -1,0 +1,16 @@
+# Coverage settings for `pytest --cov` (local and the sonarqube workflow).
+[run]
+branch = true
+# Paths in coverage.xml relative to the working directory. SonarQube Cloud recommends this
+# for GitHub Actions; CI runs pytest from the repo root so paths read "backend/...".
+relative_files = true
+# SQLAlchemy's async layer resumes code on greenlets; without this, every line after the
+# first `await session.execute(...)` is reported as not covered.
+concurrency = thread, greenlet
+omit =
+    */tests/*
+    */conftest.py
+    conftest.py
+
+[report]
+skip_empty = true
