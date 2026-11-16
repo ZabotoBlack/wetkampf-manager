@@ -1,65 +1,32 @@
-import React, { useState } from 'react';
-import { Navbar } from './components/Navbar';
-import { Login } from './views/Login';
-import { JudgeDashboard } from './views/JudgeDashboard';
-import { Rankings } from './views/Rankings';
-import { AdminDashboard } from './views/AdminDashboard';
-import { CoachDashboard } from './views/CoachDashboard';
-import { StartList } from './views/StartList';
-import { Certificates } from './views/Certificates';
-import { UserRole } from './types';
-import { useAuth } from './context/AuthContext';
+import React from 'react';
+import { useRoute } from './services/router';
+import { ToastProvider } from './components/Toast';
+import { AuthProvider } from './context/AuthContext';
+import { Start } from './views/Start';
+import { JudgeApp } from './views/judge/JudgeApp';
+import { ClubApp } from './views/club/ClubApp';
+import { OfficeApp } from './views/office/OfficeApp';
+import LegacyApp from './LegacyApp';
 
+/**
+ * Areas (hash routes):
+ *   #/              start page: choose your role
+ *   #/kampfrichter  judges: seat login with PIN/QR code, then the judge pad
+ *   #/verein        clubs: registration via invite link
+ *   #/buero         competition office: organiser, head judge, appeals, secretary
+ *   #/liga          the earlier club-league screens (/api/)
+ */
 const App: React.FC = () => {
-  const { role, login, logout, isLoading } = useAuth();
-  const [currentView, setCurrentView] = useState<'dashboard' | 'rankings' | 'startlist' | 'certificates'>('dashboard');
-
-  const handleLogin = async (pin: string) => {
-    const success = await login(pin);
-    if (!success) {
-      alert("Ungültige PIN / Invalid PIN");
-    }
-  };
-
-  const handleLogout = () => {
-    void logout();
-  };
-
-  if (isLoading) {
-    return <div className="min-h-screen flex items-center justify-center">Laden...</div>;
-  }
-
-  if (!role) {
-    return <Login onLogin={handleLogin} />;
-  }
-
+  const route = useRoute();
+  const area = route.path[0] ?? '';
   return (
-    <div className="min-h-screen flex flex-col">
-      <Navbar 
-        role={role} 
-        onLogout={handleLogout} 
-        currentView={currentView}
-        onNavigate={setCurrentView}
-      />
-      <main className="flex-grow container mx-auto p-4 md:p-6">
-        {currentView === 'rankings' ? (
-          <Rankings />
-        ) : currentView === 'startlist' ? (
-          <StartList />
-        ) : currentView === 'certificates' ? (
-          <Certificates />
-        ) : (
-          <>
-            {role === UserRole.ADMIN && <AdminDashboard />}
-            {role === UserRole.JUDGE && <JudgeDashboard />}
-            {role === UserRole.COACH && <CoachDashboard />} 
-          </>
-        )}
-      </main>
-      <footer className="bg-gray-800 text-gray-400 text-center p-4 text-xs">
-        Turnwettkampf-Manager &copy; 2026 - Local Deployment
-      </footer>
-    </div>
+    <ToastProvider>
+      {area === 'kampfrichter' ? <JudgeApp route={route} />
+        : area === 'verein' ? <ClubApp route={route} />
+          : area === 'buero' ? <OfficeApp route={route} />
+            : area === 'liga' ? <AuthProvider><LegacyApp /></AuthProvider>
+              : <Start />}
+    </ToastProvider>
   );
 };
 

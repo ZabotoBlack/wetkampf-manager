@@ -26,6 +26,8 @@ if not DEBUG and not ALLOWED_HOSTS:
 CSRF_TRUSTED_ORIGINS = [o.strip() for o in os.environ.get(
     "DJANGO_CSRF_TRUSTED_ORIGINS", "http://localhost,http://127.0.0.1"
 ).split(",") if o.strip()]
+if DEBUG:   # `npm run dev`: the Vite proxy keeps the browser's Origin (port 3000)
+    CSRF_TRUSTED_ORIGINS += ["http://localhost:3000", "http://127.0.0.1:3000"]
 
 INSTALLED_APPS = [
     "daphne",
