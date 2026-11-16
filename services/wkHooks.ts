@@ -28,8 +28,8 @@ function connect(cid: string, hub: Hub): void {
   ws.onopen = () => { hub.delay = 1000; };
   ws.onmessage = msg => {
     try {
-      const data = JSON.parse(String(msg.data)) as { type?: string; cursor?: number };
-      if (data.type === 'changed' && typeof data.cursor === 'number') hub.listeners.forEach(l => l(data.cursor ?? null));
+      const { type, cursor } = JSON.parse(String(msg.data)) as { type?: string; cursor?: unknown };
+      if (type === 'changed' && typeof cursor === 'number') hub.listeners.forEach(l => l(cursor));
     } catch {
       /* ignore malformed messages */
     }
@@ -38,7 +38,6 @@ function connect(cid: string, hub: Hub): void {
     if (hub.ws !== ws) return;
     hub.ws = null;
     hub.listeners.forEach(l => l(null));
-    if (hub.listeners.size === 0) return;
     hub.timer = setTimeout(() => connect(cid, hub), hub.delay);
     hub.delay = Math.min(hub.delay * 2, 30_000);
   };
@@ -49,18 +48,16 @@ function subscribe(cid: string, listener: PushListener): () => void {
   if (!hub) {
     hub = { ws: null, listeners: new Set(), delay: 1000 };
     hubs.set(cid, hub);
-    hub.listeners.add(listener);
     connect(cid, hub);
-  } else {
-    hub.listeners.add(listener);
   }
   const own = hub;
+  own.listeners.add(listener);
   return () => {
     own.listeners.delete(listener);
     if (own.listeners.size > 0) return;
     clearTimeout(own.timer);
     const ws = own.ws;
-    own.ws = null;
+    own.ws = null;      // closing on purpose: onclose sees a foreign socket and does not reconnect
     ws?.close();
     hubs.delete(cid);
   };
@@ -92,24 +89,26 @@ export function useLiveEvents(cid: string | null, intervalMs: number, onEvents: 
       timer = setTimeout(() => void pull(), document.hidden ? every * 4 : every);
     };
 
+    // Calls while a fetch runs are folded into one more round afterwards.
     const pull = async (): Promise<void> => {
       if (busy) { again = true; return; }
       busy = true;
-      try {
-        if (cursor === null) {
-          cursor = await wk.latestCursor(cid);
-        } else {
-          const batch = await wk.events(cid, cursor);
-          cursor = batch.cursor;
-          if (batch.events.length && !stopped) handler.current(batch.events);
+      do {
+        again = false;
+        try {
+          if (cursor === null) {
+            cursor = await wk.latestCursor(cid);
+          } else {
+            const batch = await wk.events(cid, cursor);
+            cursor = batch.cursor;
+            if (batch.events.length && !stopped) handler.current(batch.events);
+          }
+          if (!stopped) setOnline(true);
+        } catch (err) {
+          if (!stopped) setOnline(!(err instanceof WkError && err.offline));
         }
-        if (!stopped) setOnline(true);
-      } catch (err) {
-        if (!stopped) setOnline(!(err instanceof WkError && err.offline));
-      } finally {
-        busy = false;
-      }
-      if (again && !stopped) { again = false; return pull(); }
+      } while (again && !stopped);
+      busy = false;
       schedule();
     };
 
@@ -118,7 +117,8 @@ export function useLiveEvents(cid: string | null, intervalMs: number, onEvents: 
       const wasPushing = pushing;
       pushing = pushed !== null;
       if (pushed !== null) setOnline(true);
-      if (pushed !== null && cursor !== null && pushed > cursor) void pull();
+      // A hidden screen catches up when it becomes visible again (onVisible).
+      if (pushed !== null && cursor !== null && pushed > cursor && !document.hidden) void pull();
       else if (pushing !== wasPushing && !busy) schedule();   // socket lost: back to fast polling
     });
     // A phone waking from standby may hold a dead socket: catch up right away.

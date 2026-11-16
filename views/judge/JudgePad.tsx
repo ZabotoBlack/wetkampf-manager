@@ -10,7 +10,7 @@ import {
 } from '../../components/ui';
 import { musicUrl, randomKey, wk, WkError } from '../../services/wkApi';
 import { useLiveEvents, useWakeLock } from '../../services/wkHooks';
-import { STATUS_LABEL, deductionError, fmt, fromMilli, sumMilli, toMilli } from '../../services/wkText';
+import { STATUS_LABEL, deductionError, fmt, fromMilli, eRoles as panelERoles, seatLabel, sumMilli, toMilli } from '../../services/wkText';
 import { CorrectionSheet } from '../shared/CorrectionSheet';
 import type { WkCompetition, WkGymnast, WkMe, WkPanelDetail, WkPerformance } from '../../types';
 
@@ -78,12 +78,9 @@ export const JudgePad: React.FC<{ me: WkMe; onLogout: () => void; onSessionLost:
     if (events.some(e => e.panel === pid)) void refresh();
   });
 
-  const eRoles = useMemo(() => {
-    const all = new Set(Object.values(panel?.seats ?? {}).flat());
-    return ['E1', 'E2', 'E3', 'E4'].filter(r => all.has(r));
-  }, [panel]);
+  const eRoles = useMemo(() => panelERoles(panel?.seats ?? {}), [panel]);
 
-  const seatText = `${me.seat}${me.roles.length > 1 || me.roles[0] !== me.seat ? ` (${me.roles.join(' + ')})` : ''}`;
+  const seatText = seatLabel(me.seat ?? '', me.roles, ' + ');
 
   return (
     <AppShell title={`${apparatus} · ${seatText}`} subtitle={competition?.name ?? me.name} onLogout={onLogout} offline={!online}

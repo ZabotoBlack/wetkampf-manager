@@ -3,12 +3,8 @@ import { Download, FileSpreadsheet, Music, Upload } from 'lucide-react';
 import { useToast } from '../../components/Toast';
 import { Alert, Badge, Button, Field, Input, Section, Segmented, Select, Sheet } from '../../components/ui';
 import { downloadFile, musicUrl, wk } from '../../services/wkApi';
-import { PROGRAM_LABEL, fullName, gymnastsWord, issueText } from '../../services/wkText';
+import { fullName, gymnastsWord, issueText, PROGRAM_LABEL, yearRange } from '../../services/wkText';
 import type { WkClass, WkCompetition, WkEntry, WkImportResult, WkJudge } from '../../types';
-
-const yearRange = (c: WkClass) =>
-  c.jahrgang_min && c.jahrgang_max ? (c.jahrgang_min === c.jahrgang_max ? `Jg. ${c.jahrgang_min}` : `Jg. ${c.jahrgang_min}–${c.jahrgang_max}`)
-    : c.jahrgang_min ? `Jg. ${c.jahrgang_min} und jünger` : c.jahrgang_max ? `Jg. ${c.jahrgang_max} und älter` : 'alle Jahrgänge';
 
 const accepts = (c: WkClass, year: number) =>
   (c.jahrgang_min === null || year >= c.jahrgang_min) && (c.jahrgang_max === null || year <= c.jahrgang_max);

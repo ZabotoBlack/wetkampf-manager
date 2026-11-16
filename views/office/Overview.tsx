@@ -4,7 +4,7 @@ import { useToast } from '../../components/Toast';
 import { Alert, Badge, Button, ConfirmSheet, Section, Segmented, Spinner, Stat, cx } from '../../components/ui';
 import { wk } from '../../services/wkApi';
 import { useLiveEvents } from '../../services/wkHooks';
-import { fmtDate, gymnastsWord, registrationState } from '../../services/wkText';
+import { durchgaenge, fmtDate, gymnastsWord, registrationState } from '../../services/wkText';
 import type { OfficeProps, SectionKey } from './OfficeApp';
 import type { WkEntry, WkInvite, WkPanel, WkPanelDetail, WkQuota } from '../../types';
 
@@ -126,8 +126,8 @@ export const Overview: React.FC<OfficeProps> = ({ role, competition, reloadCompe
 
 /** Live: progress and current gymnast of every panel in one Durchgang. */
 const StatusBoard: React.FC<{ cid: string; panels: WkPanel[] }> = ({ cid, panels }) => {
-  const durchgaenge = useMemo(() => [...new Set(panels.map(p => p.durchgang))].sort((a, b) => a - b), [panels]);
-  const [dg, setDg] = useState(durchgaenge[0]);
+  const rounds = useMemo(() => durchgaenge(panels), [panels]);
+  const [dg, setDg] = useState(rounds[0]);
   const [details, setDetails] = useState<WkPanelDetail[] | null>(null);
   const shown = panels.filter(p => p.durchgang === dg);
 
@@ -140,9 +140,9 @@ const StatusBoard: React.FC<{ cid: string; panels: WkPanel[] }> = ({ cid, panels
   });
 
   return (
-    <Section title="Live" actions={durchgaenge.length > 1 && (
+    <Section title="Live" actions={rounds.length > 1 && (
       <Segmented label="Durchgang" value={dg} onChange={setDg} className="min-w-[200px]"
-        options={durchgaenge.map(n => ({ value: n, label: `DG ${n}` }))} />)}>
+        options={rounds.map(n => ({ value: n, label: `DG ${n}` }))} />)}>
       {!details ? <Spinner /> : (
         <ul className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3">
           {details.map(p => {

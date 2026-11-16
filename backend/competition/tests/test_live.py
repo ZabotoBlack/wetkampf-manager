@@ -6,7 +6,7 @@ from channels.routing import URLRouter
 from channels.testing import WebsocketCommunicator
 
 from competition.routing import websocket_urlpatterns
-from competition.tests.test_api import ADMIN, CID, Party, balken_panel, setup_competition
+from competition.tests.test_api import ADMIN, CID, LEVELS, Party, balken_panel, setup_competition
 
 APP = AuthMiddlewareStack(URLRouter(websocket_urlpatterns))
 PATH = f"/ws/v2/competitions/{CID}/events"
@@ -44,10 +44,28 @@ def test_screens_are_told_about_changes(admin):
         assert response.status_code == 200
         pushed = await screen.receive_json_from(timeout=3)
         assert pushed["type"] == "changed"
-        assert pushed["cursor"] > start["cursor"] and pushed["seq"] == start["seq"] + 1
+        assert pushed["cursor"] > start["cursor"]
 
         events = await sync_to_async(org)("GET", f"competitions/{CID}/events?cursor={start['cursor']}")
         assert events.json()["cursor"] == pushed["cursor"]
+        await screen.disconnect()
+
+    run(scenario)
+
+
+def test_changes_without_judging_events_are_not_pushed(admin):
+    """Registration and logins do not concern the live screens: no message, no wasted fetches."""
+    org, club, _ = setup_competition()
+
+    async def scenario():
+        screen = WebsocketCommunicator(APP, PATH, headers=cookie(org))
+        assert (await screen.connect())[0]
+        await screen.receive_json_from()
+        response = await sync_to_async(club)("POST", f"competitions/{CID}/entries", json={
+            "club": "TSV Alpha", "first_name": "Berta", "last_name": "Bauer", "birth_year": 2015,
+            "class_code": "W26", "levels": LEVELS})
+        assert response.status_code == 201, response.content
+        assert await screen.receive_nothing(timeout=0.5)
         await screen.disconnect()
 
     run(scenario)

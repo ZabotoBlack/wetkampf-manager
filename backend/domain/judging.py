@@ -585,6 +585,11 @@ class JudgingDesk:
     def audit_log(self, entry_id: str, apparatus: str) -> list[AuditEntry]:
         return [a for a in self._audit if a.entry_id == entry_id and a.apparatus == apparatus]
 
+    @property
+    def cursor(self) -> int:
+        """Sequence number of the latest event (0 before the first)."""
+        return self._events[-1].seq if self._events else 0
+
     def events_since(self, cursor: int) -> tuple[list[Event], int]:
         events = [e for e in self._events if e.seq > cursor]
         return events, (events[-1].seq if events else cursor)

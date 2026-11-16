@@ -4,6 +4,7 @@ import { useToast } from '../../components/Toast';
 import { Alert, Button, Field, Input, Section, Select, Spinner, cx } from '../../components/ui';
 import { navigate } from '../../services/router';
 import { downloadFile, wk } from '../../services/wkApi';
+import { durchgaenge } from '../../services/wkText';
 import { printLink, type PrintDoc } from './PrintDocs';
 import type { OfficeProps } from './OfficeApp';
 import type { WkCertificateLayout, WkFieldPosition } from '../../types';
@@ -187,9 +188,9 @@ const PrintLists: React.FC<{ cid: string; codes: string[] }> = ({ cid, codes }) 
   const [dg, setDg] = useState('');
   const [classes, setClasses] = useState<string[]>([]);
   useEffect(() => {
-    wk.panels(cid).then(p => setRounds([...new Set(p.map(x => x.durchgang))].sort((a, b) => a - b))).catch(() => setRounds([]));
+    wk.panels(cid).then(p => setRounds(durchgaenge(p))).catch(() => setRounds([]));
   }, [cid]);
-  const open = (doc: PrintDoc, params: Record<string, string | undefined> = {}) => navigate(printLink(cid, doc, params));
+  const open = (doc: PrintDoc, params: { dg?: string; classes?: string } = {}) => navigate(printLink(cid, doc, params));
   const noRounds = rounds !== null && rounds.length === 0;
 
   return (
@@ -220,8 +221,8 @@ const PrintLists: React.FC<{ cid: string; codes: string[] }> = ({ cid, codes }) 
           <p className="font-medium">Nach dem Wettkampf</p>
           <ClassChips codes={codes} value={classes} onChange={setClasses} />
           <div className="flex flex-col sm:flex-row gap-2">
-            <Button variant="secondary" onClick={() => open('ergebnisse', { classes: classes.join(',') || undefined })}>Ergebnislisten</Button>
-            <Button variant="secondary" onClick={() => open('siegerehrung', { classes: classes.join(',') || undefined })}>Siegerehrung</Button>
+            <Button variant="secondary" onClick={() => open('ergebnisse', { classes: classes.join(',') })}>Ergebnislisten</Button>
+            <Button variant="secondary" onClick={() => open('siegerehrung', { classes: classes.join(',') })}>Siegerehrung</Button>
           </div>
           <p className="text-sm text-gray-500">Siegerehrung: Plätze 1–3 je Klasse in Aufruf-Reihenfolge, mit der Zahl der benötigten Medaillen.</p>
         </div>

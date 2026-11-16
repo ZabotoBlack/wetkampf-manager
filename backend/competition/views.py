@@ -122,7 +122,7 @@ class WkView(APIView):
     def actor(self, request, cid: str) -> Actor:
         """Anyone of this competition: staff, its clubs, its judge seats."""
         identity = self.identity(request)
-        if identity.kind != "staff" and identity.competition_id != cid:
+        if not identity.may_access(cid):
             raise PermissionDenied("session belongs to another competition")
         return identity.actor
 
@@ -132,8 +132,10 @@ class WkView(APIView):
 
     def run(self, cid: str, actor: Actor | None, command: str, args: dict, content: bytes | None = None):
         runtime = self.runtime(cid)
+        before = runtime.desk.cursor
         result = runtime.execute(actor, command, args, content)
-        live.changed(runtime)
+        if runtime.desk.cursor != before:    # only judging events concern the live screens
+            live.changed(runtime)
         return result
 
 
@@ -708,7 +710,7 @@ class EventsView(WkView):
         self.actor(request, cid)
         desk = self.runtime(cid).desk
         if request.query_params.get("latest") in ("1", "true"):    # a new screen starts from now
-            return Response({"events": [], "cursor": desk.events_since(0)[1]})
+            return Response({"events": [], "cursor": desk.cursor})
         items, cursor = desk.events_since(int_param(request, "cursor", 0, 10**9, default=0))
         return Response({"events": to_json(items), "cursor": cursor})
 
