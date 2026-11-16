@@ -38,7 +38,7 @@ export const Clubs: React.FC<OfficeProps> = ({ competition }) => {
   }, [cid]);
   useEffect(() => { void load(); }, [load]);
 
-  const clubs = useMemo(() => [...new Set([...(invites ?? []).map(i => i.club), ...Object.keys(quota)])].sort(), [invites, quota]);
+  const clubs = useMemo(() => [...new Set([...(invites ?? []).map(i => i.club), ...Object.keys(quota)])].sort((a, b) => a.localeCompare(b, 'de')), [invites, quota]);
 
   const invite = async (e: React.FormEvent) => {
     e.preventDefault();

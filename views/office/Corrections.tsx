@@ -64,7 +64,7 @@ export const Corrections: React.FC<OfficeProps> = ({ competition }) => {
   }, [cid, entry, apparatus]);
   useEffect(() => { void load(); }, [load]);
 
-  const eRoles = view ? [...new Set([...Object.keys(view.marks), ...view.missing])].sort() : [];
+  const eRoles = view ? [...new Set([...Object.keys(view.marks), ...view.missing])].sort((a, b) => a.localeCompare(b)) : [];
 
   return (
     <div className="flex flex-col gap-4">

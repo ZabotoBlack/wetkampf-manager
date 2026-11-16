@@ -35,7 +35,7 @@ export const Entries: React.FC<OfficeProps> = ({ role, competition }) => {
   }, [cid]);
   useEffect(() => { void load(); }, [load]);
 
-  const clubs = useMemo(() => [...new Set((entries ?? []).map(e => e.club))].sort(), [entries]);
+  const clubs = useMemo(() => [...new Set((entries ?? []).map(e => e.club))].sort((a, b) => a.localeCompare(b, 'de')), [entries]);
   const shown = useMemo(() => {
     const needle = search.trim().toLowerCase();
     return (entries ?? [])

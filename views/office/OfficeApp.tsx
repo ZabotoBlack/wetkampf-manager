@@ -146,7 +146,7 @@ const CompetitionList: React.FC<{ me: WkMe; onLogout: () => void }> = ({ me, onL
 const slug = (text: string) => text.toLowerCase()
   .replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss')
   .normalize('NFKD').replace(/[̀-ͯ]/g, '')
-  .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 64);
+  .replace(/[^a-z0-9]+/g, '-').replace(/^-/, '').replace(/-$/, '').slice(0, 64);   // runs are already single dashes
 
 function defaultDeadline(date: string): string {
   const d = date ? new Date(`${date}T23:59:00`) : new Date(Date.now() + 28 * 864e5);
@@ -192,9 +192,9 @@ const CreateCompetitionSheet: React.FC<{ onClose: () => void }> = ({ onClose }) 
     if (!file) return;
     const text = await file.text();
     setYaml(text);
-    const nameMatch = /^\s+name:\s*(.+)$/m.exec(text);
-    const idMatch = /^\s+id:\s*([a-z0-9-]+)/m.exec(text);
-    const dateMatch = /^\s+date:\s*(\d{4}-\d{2}-\d{2})/m.exec(text);
+    const nameMatch = /^[ \t]+name:[ \t]*(\S.*)$/m.exec(text);
+    const idMatch = /^[ \t]+id:[ \t]*([a-z0-9-]+)/m.exec(text);
+    const dateMatch = /^[ \t]+date:[ \t]*(\d{4}-\d{2}-\d{2})/m.exec(text);
     if (nameMatch) setName(nameMatch[1].trim());
     if (idMatch) { setId(idMatch[1]); setIdEdited(false); }
     if (dateMatch) { setDate(dateMatch[1]); setDeadline(defaultDeadline(dateMatch[1])); }

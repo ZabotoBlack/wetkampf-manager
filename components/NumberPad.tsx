@@ -64,6 +64,7 @@ export const padToApi = (v: string) => (v.endsWith(',') ? v.slice(0, -1) : v).re
 export const apiToPad = (v: string | null | undefined) => {
   if (!v) return '';
   const [w, f = ''] = v.split('.');
-  const frac = f.replace(/0+$/, '');
+  let frac = f;
+  while (frac.endsWith('0')) frac = frac.slice(0, -1);
   return frac ? `${Number(w)},${frac}` : String(Number(w));
 };

@@ -32,7 +32,7 @@ export const CorrectionSheet: React.FC<{ cid: string; entryId: string; name: str
     }).catch(err => setError(err.message));
   }, [cid, entryId, apparatus, attempt]);
 
-  const roles = eRoles?.length ? eRoles : Object.keys(view?.marks ?? {}).sort();
+  const roles = eRoles?.length ? eRoles : Object.keys(view?.marks ?? {}).sort((a, b) => a.localeCompare(b));
   const changed = (pad: string, original: string | null | undefined) =>
     pad.trim() !== '' && toMilli(padToApi(pad)) !== toMilli(original ?? '');
 
