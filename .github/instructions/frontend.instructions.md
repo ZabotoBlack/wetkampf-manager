@@ -27,5 +27,7 @@ applyTo: "{App.tsx,LegacyApp.tsx,index.tsx,components/**/*.tsx,views/**/*.tsx,co
 
 ## Feature Patterns
 - [App.tsx](App.tsx) routes by URL hash: `#/buero` (office), `#/kampfrichter` (judges), `#/verein` (clubs), `#/liga` (earlier ADMIN/JUDGE/COACH screens in [LegacyApp.tsx](LegacyApp.tsx)). Secrets in links (PINs, invite tokens) go after `#` and are removed from the address bar after login.
+- Live data: use `useLiveEvents` from [services/wkHooks.ts](services/wkHooks.ts) (one shared WebSocket per competition announces changes; events are fetched over HTTP; polling is the fallback). Do not open extra sockets or add fast polling loops.
+- Printouts: long lists are plain pages under `#/buero/<id>/druck/<doc>` ([views/office/PrintDocs.tsx](views/office/PrintDocs.tsx)), printed or saved as PDF by the browser. Do not print multi-page content from inside a `Sheet` (dialogs print only one page).
 - Keep scoring and apparatus behavior aligned with [constants.ts](constants.ts) and backend scoring rules.
 - Prefer extending existing services and views over introducing new global state or new architectural layers.

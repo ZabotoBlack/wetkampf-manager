@@ -273,10 +273,10 @@ Core principle: **each judge enters one number on their own device; the system d
 8. **Boden music player:** when D1 gives the start signal at Boden, the registered music for that gymnast plays from the Boden device or the hall PC.
 9. **Hosting with containers, the same images for local and online:**
    - *Local (now):* `docker compose up` on a laptop + a dedicated Wi-Fi router. No internet needed. Judges' devices join that Wi-Fi.
-   - *Online (later):* the same compose file on a VPS with ACME certificates (already prepared: [docker-compose.acme.yml](../docker-compose.acme.yml)).
-   - **HTTPS in the gym is the practical trap:** Caddy's internal CA makes every judge's phone show a certificate warning. Options: (a) a real domain with a DNS-challenge certificate that points to the laptop's LAN IP (best UX), (b) installing the root CA on club-owned tablets, or (c) plain HTTP on an isolated hall network. Decide before the first event.
+   - *Online (later):* the same compose file on a VPS with ACME certificates (already prepared: `SITE_ADDRESS` in the [Caddyfile](../Caddyfile)).
+   - **HTTPS in the gym is the practical trap:** Caddy's internal CA makes every judge's phone show a certificate warning. Options were: (a) a real domain with a DNS-challenge certificate that points to the laptop's LAN IP (best UX), (b) installing the root CA on club-owned tablets, or (c) plain HTTP on an isolated hall network. **Decided 2026-11-16: (a) real domain + HTTPS, and live updates by WebSocket; the hall network is sufficient.**
    - Devices tolerate short Wi-Fi drops: input is queued locally and re-sent, and the server de-duplicates by an idempotency key.
-   - **Backups during the event:** an automatic DB dump every few minutes to a USB stick or second disk, plus an "export competition" ZIP (JSON + PDFs).
+   - **Backups during the event:** **decided 2026-11-16: the laptop's own disk is enough** (Postgres WAL archive in `./backups/`, the append-only journal, and the "export competition" JSON). No USB rotation.
 
 ### 2.3 After the competition
 
@@ -367,7 +367,7 @@ Acceptance target for Phase 1: **replay the Landkreismeisterschaft Augsburg 2026
 - Seat login via QR/PIN. E-judge pad. D1 screen for P (W.d.E. buttons) and KM (direct D entry first). Vault with 2 attempts + catalogue. Neutral-deduction buttons. Live push to the panel
 - D1 confirm → publish. Corrections by D1/Schiedsgericht with an audit log
 - Rankings per class with shared places. Cross-class titles (Meisterin/Siegerin with fallback). Result PDFs, certificates, medal list
-- Local compose deployment + LAN HTTPS solution + rolling backups
+- Local compose deployment + HTTPS with a real domain (backups stay on the laptop)
 
 **Phase 2 – Teams (Gau team competition, Bezirk 6:5:4)**
 - Team entries, N:M:K counting with "counted" markers, line-up per apparatus before the start
@@ -390,7 +390,7 @@ Acceptance target for Phase 1: **replay the Landkreismeisterschaft Augsburg 2026
 1. **"Regeln des Turngaues Augsburg":** is there a written document? In particular the **D-values of the Turngau vaults S2, S3, S4** (and P5 B), and whether the two P vaults count as best or average.
 2. **Turngau Augsburg team competition:** the classes and the N:M:K mode used there (8 classes in 2026).
 3. **Panel size at the LKM:** usually 2 judges per apparatus (D1/E1 + D2/E2), or more?
-4. **HTTPS in the hall:** can we use a domain for a DNS-challenge certificate, or do the clubs' devices need another option?
+4. ~~**HTTPS in the hall**~~ — decided 2026-11-16: real domain with HTTPS; WebSocket push.
 5. **Certificates:** layout, logos (Landkreis, host club, Turngau), sponsor lines?
 6. **Result publication:** is a public live-results page wanted, or only PDFs afterwards?
 

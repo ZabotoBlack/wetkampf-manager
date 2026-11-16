@@ -33,11 +33,13 @@ The start page asks "Wer bist du?" and leads to three areas. All screens are in 
 
 | Area | Who | How they log in | What they do |
 |---|---|---|---|
-| **Wettkampfbüro** `#/buero` | Wettkampfleitung, Kampfrichtereinsatzleitung, Schiedsgericht, Rechenbüro | username + password (`wk_staff`) | Create the competition from a template, open registration, invite clubs (link + QR code), check entries and judge quotas, start numbers, set up Durchgänge (Riegen, Olympic rotation, one Kampfgericht per apparatus), print seat PINs with QR codes, live status board, paper entry (Rechenbüro), corrections with audit log, results, certificates, Excel, export |
+| **Wettkampfbüro** `#/buero` | Wettkampfleitung, Kampfrichtereinsatzleitung, Schiedsgericht, Rechenbüro | username + password (`wk_staff`) | Create the competition from a template, open registration, invite clubs (link + QR code), check entries and judge quotas, start numbers, set up Durchgänge (Riegen, Olympic rotation, one Kampfgericht per apparatus), print seat PINs with QR codes, live status board, paper entry (Rechenbüro), corrections with audit log, results, printable lists (start lists, paper judge sheets, result lists, award ceremony with medal count, participants by club — print or save as PDF), certificates, Excel, export |
 | **Kampfrichter** `#/kampfrichter` | every judge seat (D1, D2, E1–E4) | scan the QR code on the seat card, or type the 6-digit PIN | E judges: one big number pad for the deduction. D1: P level / vault / D, W.d.E. and neutral deduction buttons, live E marks with tolerance warning, *Freigeben*, start signal and Boden music, defer / not started, corrections. Updates arrive live; marks are re-sent automatically after a Wi-Fi drop |
 | **Verein** `#/verein` | each club's Meldeverantwortliche | the invite link from the organiser (no password) | Register gymnasts (class suggested from the birth year, levels per apparatus), Boden music, judges, Excel import, live results |
 
 Seat PINs and invite tokens travel after the `#` of the link, so they never reach the server logs; the app removes them from the address bar after login.
+
+Screens update live: each open screen holds one WebSocket per competition (`/ws/v2/competitions/<id>/events`) that announces every change; the screen then fetches the new events over HTTP. If the socket is blocked or drops, screens fall back to polling and catch up on reconnect.
 
 ### Earlier club-league screens (`#/liga`)
 
@@ -65,6 +67,10 @@ Also flip:
 - `DJANGO_DEBUG=0`
 - `DJANGO_ALLOWED_HOSTS=yourdomain.com`
 - `DJANGO_CSRF_TRUSTED_ORIGINS=https://yourdomain.com`
+
+### HTTPS in the hall
+
+Judges' phones need HTTPS (screen stays on, no certificate warnings). Use a real domain, e.g. `wk.example.de`, and point its DNS A record at the laptop's address in the hall network; set `SITE_ADDRESS`, `DJANGO_ALLOWED_HOSTS` and `DJANGO_CSRF_TRUSTED_ORIGINS` to that domain. Caddy gets the certificate from Let's Encrypt; with the default HTTP challenge the laptop must be reachable from the internet on port 80 while the certificate is issued or renewed. If it is not (laptop behind the hall router), use the DNS challenge: build Caddy with your DNS provider's module (`xcaddy build --with github.com/caddy-dns/<provider>`) and add `tls { dns <provider> {env.DNS_API_TOKEN} }` to the site block. WebSockets need nothing extra: Caddy proxies them, and the app only accepts handshakes whose `Origin` is in `DJANGO_ALLOWED_HOSTS`.
 
 With `DJANGO_DEBUG=0` the site is HTTPS-only: secure cookies, redirect to HTTPS (`DJANGO_SSL_REDIRECT`, default on) and HSTS (`DJANGO_HSTS_SECONDS`, default 3600). Behind Caddy, `TRUST_PROXY=true` (set in `docker-compose.yml`) makes login rate limits use the real client address.
 
@@ -122,7 +128,7 @@ SonarQube Cloud setup (once): import the repo at sonarcloud.io, switch *Administ
 
 ## Backups
 
-Postgres WAL is archived to `./backups/wal/` (host-mounted). For point-in-time dumps:
+Everything stays on the laptop that runs the stack: Postgres WAL is archived to `./backups/wal/` (host-mounted), the competition journal is append-only, and *Drucken → Wettkampf exportieren* saves a complete JSON export. For point-in-time dumps:
 
 ```bash
 docker compose exec -T db sh -lc 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB"' \

@@ -53,4 +53,18 @@ body {
   .wk-page-break {
     break-inside: avoid;
   }
+  .wk-break-before {
+    break-before: page;
+  }
+  .wk-doc {
+    color: #000;
+    font-size: 10pt;
+  }
+  .wk-doc thead {
+    display: table-header-group;   /* repeat table heads on every page */
+  }
+}
+
+@page {
+  margin: 12mm;
 }

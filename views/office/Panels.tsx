@@ -5,10 +5,11 @@ import { useToast } from '../../components/Toast';
 import {
   Alert, Badge, Button, EmptyState, Field, Input, Section, Segmented, Select, Sheet, Spinner,
 } from '../../components/ui';
-import { absoluteLink } from '../../services/router';
+import { absoluteLink, navigate } from '../../services/router';
 import { wk } from '../../services/wkApi';
 import { fullName, gymnastsWord } from '../../services/wkText';
 import type { OfficeProps } from './OfficeApp';
+import { printLink } from './PrintDocs';
 import type { WkCompetition, WkEntry, WkPanel } from '../../types';
 
 type Mode = 'devices' | 'paper';
@@ -85,9 +86,15 @@ export const Panels: React.FC<OfficeProps> = ({ competition }) => {
           {entries.length ? 'Starte mit „Durchgang einrichten“.' : `Erst wenn ${gymnastsWord(competition)} gemeldet sind, können Riegen gebildet werden.`}
         </EmptyState></Section>
       ) : byDg.map(([dg, list]) => (
-        <Section key={dg} flush title={`Durchgang ${dg}`} actions={list.some(p => p.mode === 'devices') && (
-          <Button size="sm" variant="secondary" icon={<KeyRound className="w-4 h-4" aria-hidden />}
-            onClick={() => setSheet({ kind: 'pins', panels: list.filter(p => p.mode === 'devices') })}>PINs für DG {dg}</Button>)}>
+        <Section key={dg} flush title={`Durchgang ${dg}`} actions={<>
+          <Button size="sm" variant="ghost" icon={<Printer className="w-4 h-4" aria-hidden />}
+            onClick={() => navigate(printLink(cid, 'startliste', { dg: String(dg) }))}>Startliste</Button>
+          <Button size="sm" variant="ghost" icon={<Printer className="w-4 h-4" aria-hidden />}
+            onClick={() => navigate(printLink(cid, 'kampfrichter', { dg: String(dg) }))}>KR-Zettel</Button>
+          {list.some(p => p.mode === 'devices') && (
+            <Button size="sm" variant="secondary" icon={<KeyRound className="w-4 h-4" aria-hidden />}
+              onClick={() => setSheet({ kind: 'pins', panels: list.filter(p => p.mode === 'devices') })}>PINs für DG {dg}</Button>)}
+        </>}>
           <ul className="divide-y divide-gray-100">
             {list.map(p => (
               <li key={p.id} className="flex flex-col sm:flex-row sm:items-center gap-2 px-4 py-3">

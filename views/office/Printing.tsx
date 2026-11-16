@@ -1,8 +1,10 @@
 import React, { useEffect, useState } from 'react';
-import { Award, DatabaseBackup, FileSpreadsheet, Ruler } from 'lucide-react';
+import { Award, ClipboardList, DatabaseBackup, FileSpreadsheet, Ruler } from 'lucide-react';
 import { useToast } from '../../components/Toast';
 import { Alert, Button, Field, Input, Section, Select, Spinner, cx } from '../../components/ui';
+import { navigate } from '../../services/router';
 import { downloadFile, wk } from '../../services/wkApi';
+import { printLink, type PrintDoc } from './PrintDocs';
 import type { OfficeProps } from './OfficeApp';
 import type { WkCertificateLayout, WkFieldPosition } from '../../types';
 
@@ -56,6 +58,7 @@ export const Printing: React.FC<OfficeProps> = ({ role, competition }) => {
 
   return (
     <div className="flex flex-col gap-4">
+      <PrintLists cid={cid} codes={codes} />
       <Section title={<span className="flex items-center gap-2"><FileSpreadsheet className="w-5 h-5" aria-hidden />Ergebnisliste (Excel)</span>}>
         <div className="flex flex-col gap-3">
           <ClassChips codes={codes} value={resultClasses} onChange={setResultClasses} />
@@ -174,6 +177,56 @@ const LayoutEditor: React.FC<{ cid: string }> = ({ cid }) => {
           <p className="text-xs text-gray-500">Spalten: x · y · Schriftgröße (pt) · Ausrichtung</p>
         </div>
       )}
+    </Section>
+  );
+};
+
+/** Lists printed by the browser (or saved as PDF from its print dialog). */
+const PrintLists: React.FC<{ cid: string; codes: string[] }> = ({ cid, codes }) => {
+  const [rounds, setRounds] = useState<number[] | null>(null);
+  const [dg, setDg] = useState('');
+  const [classes, setClasses] = useState<string[]>([]);
+  useEffect(() => {
+    wk.panels(cid).then(p => setRounds([...new Set(p.map(x => x.durchgang))].sort((a, b) => a - b))).catch(() => setRounds([]));
+  }, [cid]);
+  const open = (doc: PrintDoc, params: Record<string, string | undefined> = {}) => navigate(printLink(cid, doc, params));
+  const noRounds = rounds !== null && rounds.length === 0;
+
+  return (
+    <Section title={<span className="flex items-center gap-2"><ClipboardList className="w-5 h-5" aria-hidden />Listen zum Drucken</span>}>
+      <div className="flex flex-col gap-5">
+        <div className="flex flex-col gap-2">
+          <p className="font-medium">Vor dem Wettkampf</p>
+          <div className="flex flex-col sm:flex-row sm:items-end gap-2">
+            <Field label="Durchgang" className="sm:w-56">
+              {id => (
+                <Select id={id} value={dg} onChange={e => setDg(e.target.value)} disabled={!rounds?.length}>
+                  <option value="">Alle Durchgänge</option>
+                  {rounds?.map(r => <option key={r} value={r}>Durchgang {r}</option>)}
+                </Select>
+              )}
+            </Field>
+            <Button variant="secondary" disabled={noRounds} onClick={() => open('startliste', { dg })}>Startlisten</Button>
+            <Button variant="secondary" disabled={noRounds} onClick={() => open('kampfrichter', { dg })}>Kampfrichterzettel</Button>
+            <Button variant="secondary" onClick={() => open('teilnehmer')}>Teilnehmerliste</Button>
+          </div>
+          <p className="text-sm text-gray-500">
+            {noRounds ? 'Startlisten und Kampfrichterzettel gibt es, sobald die Durchgänge angelegt sind. '
+              : 'Startlisten und Kampfrichterzettel je Gerät, in Startreihenfolge. '}
+            Die Kampfrichterzettel sind auch die Vorlage für die Papier-Eingabe im Rechenbüro.
+          </p>
+        </div>
+        <div className="flex flex-col gap-2">
+          <p className="font-medium">Nach dem Wettkampf</p>
+          <ClassChips codes={codes} value={classes} onChange={setClasses} />
+          <div className="flex flex-col sm:flex-row gap-2">
+            <Button variant="secondary" onClick={() => open('ergebnisse', { classes: classes.join(',') || undefined })}>Ergebnislisten</Button>
+            <Button variant="secondary" onClick={() => open('siegerehrung', { classes: classes.join(',') || undefined })}>Siegerehrung</Button>
+          </div>
+          <p className="text-sm text-gray-500">Siegerehrung: Plätze 1–3 je Klasse in Aufruf-Reihenfolge, mit der Zahl der benötigten Medaillen.</p>
+        </div>
+        <p className="text-sm text-gray-500">Die Liste öffnet sich als Seite; „Drucken / PDF“ druckt sie oder speichert sie als PDF (Drucker „Als PDF speichern“).</p>
+      </div>
     </Section>
   );
 };

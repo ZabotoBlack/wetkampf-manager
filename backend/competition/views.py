@@ -37,6 +37,7 @@ from domain.rotation import build_riegen
 from fileio.certificate_pdf import render_calibration, render_certificates
 from fileio.excel import XLSX_MEDIA_TYPE, entry_template, read_entry_rows, results_workbook
 
+from . import live
 from . import serializers as s
 from .auth import SESSION_KEY, STAFF, Identity, WkAuthentication, enforce_csrf, staff_identity
 from .errors import Conflict, PayloadTooLarge
@@ -130,7 +131,10 @@ class WkView(APIView):
         return registry.get(cid)
 
     def run(self, cid: str, actor: Actor | None, command: str, args: dict, content: bytes | None = None):
-        return self.runtime(cid).execute(actor, command, args, content)
+        runtime = self.runtime(cid)
+        result = runtime.execute(actor, command, args, content)
+        live.changed(runtime)
+        return result
 
 
 # ===================================================================== auth
