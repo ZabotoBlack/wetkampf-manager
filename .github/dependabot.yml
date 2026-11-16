@@ -32,6 +32,11 @@ updates:
       # Node types follow the runtime (Node 24 LTS); upgrade together with it.
       - dependency-name: "@types/node"
         update-types: ["version-update:semver-major"]
+      # Tailwind 4 needs Safari 16.4+ / Chrome 111+ (cascade layers, @property, color-mix):
+      # older club tablets and phones would render the judge screens wrongly. It also needs
+      # a CSS-first config migration. Stay on 3.4 until the hall devices are known to be new enough.
+      - dependency-name: "tailwindcss"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: docker
     directory: /
