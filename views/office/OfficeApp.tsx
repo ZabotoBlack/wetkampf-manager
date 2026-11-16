@@ -19,6 +19,7 @@ import { PaperDesk } from './PaperDesk';
 import { Corrections } from './Corrections';
 import { Printing } from './Printing';
 import { Results } from '../shared/Results';
+import { PrintView } from './PrintDocs';
 import type { StaffRole, WkCompetition, WkCompetitionListItem, WkMe, WkTemplate } from '../../types';
 
 export type SectionKey = 'uebersicht' | 'meldungen' | 'vereine' | 'durchgaenge' | 'rechenbuero' | 'korrekturen'
@@ -56,6 +57,7 @@ export const OfficeApp: React.FC<{ route: Route }> = ({ route }) => {
   if (!me || me.kind !== 'staff') return <StaffLogin other={me} onLoggedIn={setMe} />;
   const cid = route.path[1];
   if (!cid) return <CompetitionList me={me} onLogout={logout} />;
+  if (route.path[2] === 'druck') return <PrintView cid={cid} doc={route.path[3]} query={route.query} />;
   return <CompetitionOffice key={cid} me={me} cid={cid} section={route.path[2] as SectionKey | undefined} onLogout={logout} />;
 };
 

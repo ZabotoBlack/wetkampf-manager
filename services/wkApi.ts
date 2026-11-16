@@ -76,7 +76,8 @@ export const musicUrl = (cid: string, eid: string) =>
 const c = (cid: string) => `competitions/${encodeURIComponent(cid)}`;
 const perf = (cid: string, eid: string, apparatus: string) =>
   `${c(cid)}/performances/${encodeURIComponent(eid)}/${encodeURIComponent(apparatus)}`;
-const q = (params: Record<string, string | number | boolean | undefined | null>) => {
+/** Query string without empty values: {a: 1, b: ''} -> "?a=1". */
+export const q = (params: Record<string, string | number | boolean | undefined | null>) => {
   const s = new URLSearchParams();
   for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== null && v !== '') s.set(k, String(v));
   const text = s.toString();

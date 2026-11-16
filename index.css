@@ -53,4 +53,18 @@ body {
   .wk-page-break {
     break-inside: avoid;
   }
+  /* Print lists: each further section with its own header starts a new sheet. */
+  .wk-doc section + section > header:first-child {
+    break-before: page;
+  }
+}
+
+@media screen {
+  .wk-doc section + section > header:first-child {
+    margin-top: 3rem;
+  }
+}
+
+@page {
+  margin: 12mm;
 }

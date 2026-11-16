@@ -5,10 +5,11 @@ import { useToast } from '../../components/Toast';
 import {
   Alert, Badge, Button, EmptyState, Field, Input, Section, Segmented, Select, Sheet, Spinner,
 } from '../../components/ui';
-import { absoluteLink } from '../../services/router';
+import { absoluteLink, navigate } from '../../services/router';
 import { wk } from '../../services/wkApi';
-import { fullName, gymnastsWord } from '../../services/wkText';
+import { durchgaenge, fullName, gymnastsWord, seatSummary } from '../../services/wkText';
 import type { OfficeProps } from './OfficeApp';
+import { printLink } from './PrintDocs';
 import type { WkCompetition, WkEntry, WkPanel } from '../../types';
 
 type Mode = 'devices' | 'paper';
@@ -33,9 +34,6 @@ export function rotationOrder(riegen: string[][], apparatusIndex: number, count:
   return order;
 }
 
-const seatSummary = (seats: Record<string, string[]>) =>
-  Object.entries(seats).map(([seat, roles]) => (roles.length > 1 || roles[0] !== seat ? `${seat} (${roles.join('+')})` : seat)).join(' · ');
-
 export const Panels: React.FC<OfficeProps> = ({ competition }) => {
   const cid = competition.id;
   const [panels, setPanels] = useState<WkPanel[] | null>(null);
@@ -56,11 +54,7 @@ export const Panels: React.FC<OfficeProps> = ({ competition }) => {
   }, [cid]);
   useEffect(() => { void load(); }, [load]);
 
-  const byDg = useMemo(() => {
-    const groups = new Map<number, WkPanel[]>();
-    for (const p of panels ?? []) groups.set(p.durchgang, [...(groups.get(p.durchgang) ?? []), p]);
-    return [...groups.entries()].sort((a, b) => a[0] - b[0]);
-  }, [panels]);
+  const byDg = useMemo(() => durchgaenge(panels ?? []).map(dg => [dg, (panels ?? []).filter(p => p.durchgang === dg)] as const), [panels]);
   const missingNumbers = entries.some(e => e.start_number === null);
   const close = () => setSheet(null);
 
@@ -85,9 +79,15 @@ export const Panels: React.FC<OfficeProps> = ({ competition }) => {
           {entries.length ? 'Starte mit „Durchgang einrichten“.' : `Erst wenn ${gymnastsWord(competition)} gemeldet sind, können Riegen gebildet werden.`}
         </EmptyState></Section>
       ) : byDg.map(([dg, list]) => (
-        <Section key={dg} flush title={`Durchgang ${dg}`} actions={list.some(p => p.mode === 'devices') && (
-          <Button size="sm" variant="secondary" icon={<KeyRound className="w-4 h-4" aria-hidden />}
-            onClick={() => setSheet({ kind: 'pins', panels: list.filter(p => p.mode === 'devices') })}>PINs für DG {dg}</Button>)}>
+        <Section key={dg} flush title={`Durchgang ${dg}`} actions={<>
+          {([['startliste', 'Startliste'], ['kampfrichter', 'KR-Zettel']] as const).map(([doc, label]) => (
+            <Button key={doc} size="sm" variant="ghost" icon={<Printer className="w-4 h-4" aria-hidden />}
+              onClick={() => navigate(printLink(cid, doc, { dg, back: 'durchgaenge' }))}>{label}</Button>
+          ))}
+          {list.some(p => p.mode === 'devices') && (
+            <Button size="sm" variant="secondary" icon={<KeyRound className="w-4 h-4" aria-hidden />}
+              onClick={() => setSheet({ kind: 'pins', panels: list.filter(p => p.mode === 'devices') })}>PINs für DG {dg}</Button>)}
+        </>}>
           <ul className="divide-y divide-gray-100">
             {list.map(p => (
               <li key={p.id} className="flex flex-col sm:flex-row sm:items-center gap-2 px-4 py-3">

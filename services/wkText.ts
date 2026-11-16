@@ -1,6 +1,6 @@
 // German wording and point formatting for the competition workflow screens.
 // Points stay strings; sums are done in whole thousandths, never in floating point.
-import type { StaffRole, WkCompetition, WkEntry, WkProgram, WkStatus } from '../types';
+import type { StaffRole, WkClass, WkCompetition, WkEntry, WkPanel, WkProgram, WkStatus } from '../types';
 
 export const ROLE_LABEL: Record<StaffRole, string> = {
   organiser: 'Wettkampfleitung',
@@ -40,6 +40,32 @@ export const fullName = (e: Pick<WkEntry, 'first_name' | 'last_name'>) => `${e.f
 /** Kür classes have one Leistungsklasse for all apparatus; P-Stufen are chosen per apparatus. */
 export const isKuer = (c: Pick<WkCompetition, 'classes'>, classCode: string) =>
   !!c.classes.find(x => x.code === classCode)?.program.startsWith('KM');
+
+/** "Jg. 2014–2017", "Jg. 2010 und älter" … */
+export const yearRange = (c: Pick<WkClass, 'jahrgang_min' | 'jahrgang_max'>, word = 'Jg.', none = 'alle Jahrgänge') => {
+  const { jahrgang_min: min, jahrgang_max: max } = c;
+  if (min && max) return min === max ? `${word} ${min}` : `${word} ${min}–${max}`;
+  if (min) return `${word} ${min} und jünger`;
+  if (max) return `${word} ${max} und älter`;
+  return none;
+};
+
+/** "D1 (D1+E1)" when a seat holds several roles, else just "D1". */
+export const seatLabel = (seat: string, roles: string[], joiner = '+') =>
+  roles.length > 1 || roles[0] !== seat ? `${seat} (${roles.join(joiner)})` : seat;
+
+export const seatSummary = (seats: Record<string, string[]>, separator = ' · ') =>
+  Object.entries(seats).map(([seat, roles]) => seatLabel(seat, roles)).join(separator);
+
+/** The E-judge roles a panel's seats cover, in order (E1 … E4). */
+export const eRoles = (seats: Record<string, string[]>) => {
+  const all = new Set(Object.values(seats).flat());
+  return ['E1', 'E2', 'E3', 'E4'].filter(r => all.has(r));
+};
+
+/** The Durchgang numbers that have panels, ascending. */
+export const durchgaenge = (panels: Pick<WkPanel, 'durchgang'>[]) =>
+  [...new Set(panels.map(p => p.durchgang))].sort((a, b) => a - b);
 
 // ---------------------------------------------------------------- points
 const POINTS = /^(\d{1,3})(?:[.,](\d{0,3}))?$/;

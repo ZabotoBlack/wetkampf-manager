@@ -30,6 +30,10 @@ class Identity:
     kind: str                 # "staff" | "club" | "seat"
     competition_id: str | None = None
 
+    def may_access(self, competition_id: str) -> bool:
+        """Staff see every competition; club and seat sessions only their own."""
+        return self.kind == "staff" or self.competition_id == competition_id
+
 
 def staff_role(user) -> str | None:
     if not (user and user.is_authenticated and user.is_active):
@@ -73,17 +77,22 @@ def enforce_csrf(request) -> None:
         raise exceptions.PermissionDenied(f"CSRF Failed: {reason}")
 
 
+def identity_for(session, user) -> Identity | None:
+    """Who holds this Django session: a club or seat session, else a staff login (or nobody).
+    Raises AuthenticationFailed for a revoked club invite."""
+    data = session.get(SESSION_KEY) if session is not None else None
+    if data and data.get("kind") in ("club", "seat"):
+        return session_identity(data)
+    return staff_identity(user)
+
+
 class WkAuthentication(SessionAuthentication):
     def authenticate(self, request):
         django_request = request._request
-        data = django_request.session.get(SESSION_KEY)
         user = getattr(django_request, "user", None)
-        if data and data.get("kind") in ("club", "seat"):
-            identity = session_identity(data)
-        else:
-            identity = staff_identity(user)
-            if identity is None:
-                return None
+        identity = identity_for(django_request.session, user)
+        if identity is None:
+            return None
         enforce_csrf(request)
         return (user, identity)
 
