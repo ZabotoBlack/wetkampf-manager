@@ -125,6 +125,11 @@ class Registration:
                      if (i.code, i.apparatus) not in overridden)
 
     # --- lifecycle ---------------------------------------------------------------
+    @property
+    def is_open(self) -> bool:
+        """Opened by the organiser (clubs are also bound by the deadline)."""
+        return self._open
+
     def open(self, by: Actor) -> None:
         self._require_organiser(by)
         self._open = True

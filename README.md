@@ -1,7 +1,7 @@
 # Turnwettkampf-Manager
 
-A competition manager for German amateur gymnastics (DTB standards: P-Stufen & LK).
-Role-based: Admins manage the tournament, Judges enter scores, Coaches see their gymnasts.
+A competition manager for German amateur gymnastics (DTB standards: P-Stufen & LK):
+club registration, judging on phones and tablets, live results, certificates.
 
 ## Stack
 
@@ -21,13 +21,33 @@ cp .env.example .env
 docker compose up --build
 ```
 
-Then seed the demo data (creates the three demo users):
+Then create the first organiser account and open http://localhost → **Wettkampfbüro**:
+
+```bash
+docker compose exec app python manage.py wk_staff leitung organiser
+```
+
+## Screens
+
+The start page asks "Wer bist du?" and leads to three areas. All screens are in German and work on phones (bottom tab bar), tablets and PCs.
+
+| Area | Who | How they log in | What they do |
+|---|---|---|---|
+| **Wettkampfbüro** `#/buero` | Wettkampfleitung, Kampfrichtereinsatzleitung, Schiedsgericht, Rechenbüro | username + password (`wk_staff`) | Create the competition from a template, open registration, invite clubs (link + QR code), check entries and judge quotas, start numbers, set up Durchgänge (Riegen, Olympic rotation, one Kampfgericht per apparatus), print seat PINs with QR codes, live status board, paper entry (Rechenbüro), corrections with audit log, results, certificates, Excel, export |
+| **Kampfrichter** `#/kampfrichter` | every judge seat (D1, D2, E1–E4) | scan the QR code on the seat card, or type the 6-digit PIN | E judges: one big number pad for the deduction. D1: P level / vault / D, W.d.E. and neutral deduction buttons, live E marks with tolerance warning, *Freigeben*, start signal and Boden music, defer / not started, corrections. Updates arrive live; marks are re-sent automatically after a Wi-Fi drop |
+| **Verein** `#/verein` | each club's Meldeverantwortliche | the invite link from the organiser (no password) | Register gymnasts (class suggested from the birth year, levels per apparatus), Boden music, judges, Excel import, live results |
+
+Seat PINs and invite tokens travel after the `#` of the link, so they never reach the server logs; the app removes them from the address bar after login.
+
+### Earlier club-league screens (`#/liga`)
+
+The original screens for clubs, teams and rankings (`/api/`) are still available from the start page. Seed their demo data (creates the three demo users):
 
 ```bash
 docker compose exec app python manage.py seed_demo
 ```
 
-Open http://localhost — log in with one of:
+Open http://localhost/#/liga — log in with one of:
 
 | Role  | PIN  |
 |-------|------|
@@ -66,13 +86,16 @@ npm install
 npm run dev       # http://localhost:3000 — proxies /api, /admin, /ws to :8000
 ```
 
-Run the backend separately (e.g. `cd backend && DJANGO_SECRET_KEY=dev DATABASE_URL=... python manage.py runserver`) if you want hot-reload on both sides.
+Run the backend separately (`cd backend && DJANGO_DEBUG=1 python manage.py migrate && DJANGO_DEBUG=1 python manage.py runserver`) for hot-reload on both sides; with `DJANGO_DEBUG=1` Django trusts the dev server's origin (port 3000) for CSRF. To try the judge screens on a phone in the same Wi-Fi, start Vite with `--host` and open the PC's address.
 
 ## Repo layout
 
 ```
 .
-├── App.tsx, views/, components/, context/, services/   # React frontend
+├── App.tsx            # routes: start page, #/buero, #/kampfrichter, #/verein, #/liga
+├── views/             # office/, judge/, club/, shared/ (+ the earlier club-league views)
+├── components/        # ui.tsx (buttons, fields, sheets …), AppShell, NumberPad, QrCode, Toast
+├── services/          # wkApi.ts (/api/v2 client), wkText.ts (German labels, points), router.ts
 ├── backend/
 │   ├── config/        # Django project (settings, urls, asgi)
 │   ├── tournament/    # Clubs, teams, gymnasts, scores, rankings (/api/)

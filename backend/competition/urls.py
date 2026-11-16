@@ -14,6 +14,8 @@ urlpatterns = [
     path("auth/me", v.MeView.as_view()),
     path("staff", v.StaffView.as_view()),
     # competitions
+    path("public/competitions", v.PublicCompetitionsView.as_view()),
+    path("competition-templates", v.CompetitionTemplatesView.as_view()),
     path("competitions", v.CompetitionsView.as_view()),
     path(C[:-1], v.CompetitionView.as_view()),
     path(C + "club-invites", v.ClubInvitesView.as_view()),
