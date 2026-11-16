@@ -1,0 +1,84 @@
+# Landkreismeisterschaft Gerätturnen weiblich 2026, Landkreis Augsburg (21.11.2026, Untermeitingen)
+# Transcribed from the official Ausschreibung (dated 05.10.2026):
+# https://www.landkreis-augsburg.de/fileadmin/user_upload/Sport/LKM_Ausschreibung_2026_Geraetturnen_edit.pdf
+# Jahrgang ranges: min = youngest allowed is ">= min", max = "<= max".
+
+competition:
+  id: lkm-augsburg-2026
+  name: Landkreismeisterschaft Gerätturnen weiblich 2026
+  date: 2026-11-21
+  season: 2026
+  gender: F
+  ruleset: dtb-2025            # Ausschreibung: "Arbeitshilfen 2025 und NE-Liste 01/2025"
+  apparatus: [Sprung, Barren, Balken, Boden]
+  display_decimals: 3
+  vault_counts: best           # plan §0 decision; Kür: "der bessere Sprung kommt in die Wertung"
+  judges_per_gymnasts: 5       # "einen Kampfrichter für je fünf Teilnehmerinnen"
+
+bars_devices:                  # "Barren" slot: which device per level
+  P1: [Reck]
+  P2: [Reck]
+  P3: [Reck]
+  P4: [Reck]
+  P5: [Reck]
+  P6: [Reck, Stufenbarren]     # "P6: kann wahlweise am Reck oder Stufenbarren geturnt werden"
+  P7: [Stufenbarren]
+  P8: [Stufenbarren]
+  P9: [Stufenbarren]
+  LK4: [Reck, Stufenbarren]    # "LK 4: Es darf auch Reck geturnt werden"
+  LK3: [Stufenbarren]
+  LK2: [Stufenbarren]
+  LK1: [Stufenbarren]
+
+vaults:                        # P = DTB-Aufgabenbuch, S = Turngau-Sprünge
+  P1:  {d: 1.0}
+  S2:  {d: null}               # PENDING: D-value from "Regeln des Turngaues Augsburg"
+  S3:  {d: null}
+  S4:  {d: null}
+  P5B: {d: 5.0}
+  P6:  {d: 6.0}
+  P7:  {d: 7.0}
+  P8A: {d: 8.0}
+  P8B: {d: 8.0}
+  P9A: {d: 9.0}
+  P9B: {d: 9.0}
+
+classes:
+  - {code: W20, program: P_W, jahrgang: {min: 2021},
+     levels: {Sprung: [P1, S2, S3], Barren: [P1, P2, P3], Balken: [P1, P2, P3], Boden: [P1, P2, P3]}}
+  - {code: W21, program: P_W, jahrgang: {min: 2020, max: 2020},
+     levels: {Sprung: [P1, S2, S3], Barren: [P1, P2, P3], Balken: [P1, P2, P3], Boden: [P1, P2, P3]}}
+  - {code: W22, program: P_W, jahrgang: {min: 2019, max: 2019},
+     levels: {Sprung: [P1, S2, S3, S4, P5B], Barren: [P1, P2, P3, P4, P5], Balken: [P1, P2, P3, P4, P5], Boden: [P1, P2, P3, P4, P5]}}
+  - {code: W23, program: P_W, jahrgang: {min: 2018, max: 2018},
+     levels: {Sprung: [P1, S2, S3, S4, P5B, P6], Barren: [P1, P2, P3, P4, P5, P6], Balken: [P1, P2, P3, P4, P5, P6], Boden: [P1, P2, P3, P4, P5, P6]}}
+  - {code: W24, program: P_W, jahrgang: {min: 2017, max: 2017},
+     levels: {Sprung: [S2, S3, S4, P5B, P6, P7], Barren: [P2, P3, P4, P5, P6, P7], Balken: [P2, P3, P4, P5, P6, P7], Boden: [P2, P3, P4, P5, P6, P7]}}
+  - {code: W25, program: P_W, jahrgang: {min: 2016, max: 2016},
+     levels: {Sprung: [S3, S4, P5B, P6, P7, P8A, P8B], Barren: [P3, P4, P5, P6, P7, P8], Balken: [P3, P4, P5, P6, P7, P8], Boden: [P3, P4, P5, P6, P7, P8]}}
+  - {code: W26, program: P_W, jahrgang: {min: 2015, max: 2015},
+     levels: {Sprung: [S4, P5B, P6, P7, P8A, P8B, P9A, P9B], Barren: [P4, P5, P6, P7, P8, P9], Balken: [P4, P5, P6, P7, P8, P9], Boden: [P4, P5, P6, P7, P8, P9]}}
+
+  - {code: WK30, program: KM_W, level: LK4, jahrgang: {min: 2013, max: 2015}}
+  - {code: WK31, program: KM_W, level: LK4, jahrgang: {min: 2011, max: 2012}}
+  - {code: WK32, program: KM_W, level: LK4, jahrgang: {min: 2009, max: 2010}}
+  - {code: WK33, program: KM_W, level: LK4, jahrgang: {max: 2008}}
+  - {code: WK34, program: KM_W, level: LK3, jahrgang: {min: 2014, max: 2017}}
+  - {code: WK35, program: KM_W, level: LK3, jahrgang: {min: 2011, max: 2013}}
+  - {code: WK36, program: KM_W, level: LK3, jahrgang: {min: 2009, max: 2010}}
+  - {code: WK37, program: KM_W, level: LK3, jahrgang: {max: 2008}}
+  - {code: WK39, program: KM_W, level: LK2, jahrgang: {min: 2014, max: 2017}}
+  - {code: WK40, program: KM_W, level: LK2, jahrgang: {min: 2011, max: 2013}}
+  - {code: WK41, program: KM_W, level: LK2, jahrgang: {max: 2010}}
+  - {code: WK44, program: KM_W, level: LK1, jahrgang: {min: 2014, max: 2017}}
+  - {code: WK45, program: KM_W, level: LK1, jahrgang: {min: 2011, max: 2013}}
+  - {code: WK46, program: KM_W, level: LK1, jahrgang: {max: 2010}}
+
+titles:
+  # "Sollte die ausgeschriebene Landkreismeisterklasse/-siegerklasse nicht besetzt sein,
+  #  rückt automatisch die nächstbesetzte Leistungsklasse auf."
+  Landkreismeisterin:
+    levels: [[WK44, WK45, WK46], [WK39, WK40, WK41]]
+  Landkreissiegerin:
+    # ASSUMPTION (open question): the next level after LK3 is LK4.
+    levels: [[WK34, WK35, WK36, WK37], [WK30, WK31, WK32, WK33]]

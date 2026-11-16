@@ -49,6 +49,10 @@ class AwareDateTimeField(serializers.DateTimeField):
 class CompetitionCreate(serializers.Serializer):
     config_yaml = serializers.CharField(max_length=200_000, trim_whitespace=False)
     registration_deadline = AwareDateTimeField()
+    # optional: replace the values of the YAML's ``competition`` section (e.g. from a template)
+    id = serializers.CharField(max_length=64, required=False)
+    name = serializers.CharField(max_length=200, required=False)
+    date = serializers.DateField(required=False)
 
 
 class InviteCreate(serializers.Serializer):

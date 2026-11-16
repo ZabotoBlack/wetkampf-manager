@@ -2,7 +2,69 @@
 @tailwind components;
 @tailwind utilities;
 
+html {
+  -webkit-tap-highlight-color: transparent;
+  -webkit-text-size-adjust: 100%;
+}
+
 body {
-  font-family: 'Inter', sans-serif;
+  font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   background-color: #f3f4f6;
+}
+
+/* Bottom bars and sheets clear the iPhone home indicator. */
+.wk-safe-bottom {
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+.wk-sheet::backdrop {
+  background: rgb(17 24 39 / 0.55);
+}
+
+.wk-sheet {
+  max-width: 100vw;
+}
+
+/* Number inputs: tabular digits so values line up. */
+.wk-num {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Printing: when a .wk-print area is on screen, only that area is printed. */
+@media print {
+  body:has(.wk-print) * {
+    visibility: hidden;
+  }
+  body:has(.wk-print) .wk-print,
+  body:has(.wk-print) .wk-print * {
+    visibility: visible;
+  }
+  body:has(.wk-print) .wk-print {
+    position: absolute;
+    inset: 0 auto auto 0;
+    width: 100%;
+  }
+  .wk-sheet {
+    box-shadow: none;
+  }
+  .wk-sheet::backdrop {
+    background: transparent;
+  }
+  .wk-page-break {
+    break-inside: avoid;
+  }
+  /* Print lists: each further section with its own header starts a new sheet. */
+  .wk-doc section + section > header:first-child {
+    break-before: page;
+  }
+}
+
+@media screen {
+  .wk-doc section + section > header:first-child {
+    margin-top: 3rem;
+  }
+}
+
+@page {
+  margin: 12mm;
 }

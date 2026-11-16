@@ -7,8 +7,9 @@
 - Keep UI text in German where existing screens already use German labels.
 
 ## Architecture
-- Frontend (React + Vite) lives at repo root:
-  - Views in [views/](views/), reusable UI in [components/](components/), auth/session state in [context/AuthContext.tsx](context/AuthContext.tsx), API/data access in [services/](services/).
+- Frontend (React + Vite) lives at repo root. [App.tsx](App.tsx) routes by URL hash ([services/router.ts](services/router.ts)):
+  - Competition workflow (`/api/v2`): `views/office/` (Wettkampfbüro, staff roles), `views/judge/` (seat login + judge pad), `views/club/` (club portal), `views/shared/` (results, entry forms, corrections). API client [services/wkApi.ts](services/wkApi.ts), German labels and point formatting [services/wkText.ts](services/wkText.ts), shared UI [components/ui.tsx](components/ui.tsx).
+  - Earlier club-league screens (`/api/`, `#/liga`): [LegacyApp.tsx](LegacyApp.tsx), the other files in [views/](views/), auth state in [context/AuthContext.tsx](context/AuthContext.tsx), data access in [services/dataService.ts](services/dataService.ts).
 - Backend (Django 6 + Django REST framework) lives in [backend/](backend/):
   - `config/` settings and URLs; `tournament/` clubs, teams, gymnasts, scores, rankings (`/api/`); `competition/` registration, judging, results, Excel, certificates (`/api/v2/`).
   - `domain/` holds the competition rules (framework-free, `Decimal` points) and `fileio/` the Excel/PDF formats. Views call them; they never re-implement scoring.
@@ -28,9 +29,11 @@
 
 ## Conventions
 - Keep API calls relative (for proxy compatibility), e.g. `/api/auth/login`, `/api/scores/`, `/api/v2/...`.
-- Keep frontend data transformations in [services/dataService.ts](services/dataService.ts) when mapping backend payloads to frontend types.
+- Keep frontend data transformations in [services/dataService.ts](services/dataService.ts) (`/api/`) and [services/wkApi.ts](services/wkApi.ts) (`/api/v2`, payloads used as sent; `Wk*` types in [types.ts](types.ts)).
+- Point values stay strings in the frontend (`"13.800"`); format with `fmt()` and add with `toMilli()`/`sumMilli()` from `wkText.ts`, never with floats. The backend computes every official score.
+- Screens must work on phones (≥ 360 px) and tablets: touch targets ≥ 48 px, bottom tab bar on phones (`AppShell`), dialogs as `Sheet`.
 - Preserve RBAC patterns:
-  - Frontend permission checks flow through [context/AuthContext.tsx](context/AuthContext.tsx) `hasPermission(...)`.
+  - Frontend permission checks flow through [context/AuthContext.tsx](context/AuthContext.tsx) `hasPermission(...)` (`/api/`); in the office the sections per staff role are in `sectionsFor()` ([views/office/OfficeApp.tsx](views/office/OfficeApp.tsx)). The backend decides; the UI only hides what a role cannot do.
   - Backend: writes need the resource permission (`required_permission` on the viewset, `tournament/access.py`); scores are limited to the role context's apparatus, competition and club.
 - Scoring behavior comes from `backend/domain/scoring.py`; apparatus per gender must match [constants.ts](constants.ts) and `tournament/scoring.py`.
 - Database startup ordering matters in Docker; keep `app` dependent on healthy `db` in [docker-compose.yml](docker-compose.yml).

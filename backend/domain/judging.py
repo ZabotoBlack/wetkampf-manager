@@ -488,6 +488,16 @@ class JudgingDesk:
         return PerformanceView(perf.status, dict(sorted(att.marks.items())), missing, d, att.neutral, e, final,
                                warnings)
 
+    def difficulty(self, by: Actor, entry_id: str, apparatus: str, attempt: int = 1) -> dict[str, Any]:
+        """D1's inputs for one attempt, so a reloaded D1 screen shows them again: performed
+        level / vault (None = the declared one), W.d.E. total and a directly entered D."""
+        if by.role is Role.JUDGE:
+            self._seat_at(by, entry_id, apparatus, role="D1")
+        elif by.role not in (Role.ORGANISER, Role.HEAD_JUDGE, Role.APPEALS, Role.SECRETARY):
+            raise PermissionDenied("not allowed to view D1 inputs")
+        att = self._attempt(self._perf(entry_id, apparatus), attempt)
+        return {"level": att.level, "wde": att.wde, "vault": att.vault, "d": att.d}
+
     def confirm(self, by: Actor, entry_id: str, apparatus: str) -> Score:
         if by.role is Role.SECRETARY:
             panel = self._paper_panel(entry_id, apparatus)
@@ -574,6 +584,11 @@ class JudgingDesk:
 
     def audit_log(self, entry_id: str, apparatus: str) -> list[AuditEntry]:
         return [a for a in self._audit if a.entry_id == entry_id and a.apparatus == apparatus]
+
+    @property
+    def cursor(self) -> int:
+        """Sequence number of the latest event (0 before the first)."""
+        return self._events[-1].seq if self._events else 0
 
     def events_since(self, cursor: int) -> tuple[list[Event], int]:
         events = [e for e in self._events if e.seq > cursor]

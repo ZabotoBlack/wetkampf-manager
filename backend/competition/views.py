@@ -13,6 +13,7 @@ from __future__ import annotations
 import hashlib
 import re
 import secrets
+from pathlib import Path
 
 import yaml
 from django.contrib.auth import authenticate, get_user_model
@@ -36,6 +37,7 @@ from domain.rotation import build_riegen
 from fileio.certificate_pdf import render_calibration, render_certificates
 from fileio.excel import XLSX_MEDIA_TYPE, entry_template, read_entry_rows, results_workbook
 
+from . import live
 from . import serializers as s
 from .auth import SESSION_KEY, STAFF, Identity, WkAuthentication, enforce_csrf, staff_identity
 from .errors import Conflict, PayloadTooLarge
@@ -47,6 +49,7 @@ COMPETITION_ID = re.compile(r"^[a-z0-9][a-z0-9-]{2,63}$")
 MAX_IMPORT_BYTES = 5 * 1024 * 1024
 PRINT_ROLES = (Role.ORGANISER, Role.SECRETARY, Role.HEAD_JUDGE)
 AUDIO_TYPES = {"mp3": "audio/mpeg", "wav": "audio/wav", "m4a": "audio/mp4"}
+TEMPLATE_DIR = Path(__file__).resolve().parent / "competition_templates"
 
 
 # ===================================================================== helpers
@@ -119,7 +122,7 @@ class WkView(APIView):
     def actor(self, request, cid: str) -> Actor:
         """Anyone of this competition: staff, its clubs, its judge seats."""
         identity = self.identity(request)
-        if identity.kind != "staff" and identity.competition_id != cid:
+        if not identity.may_access(cid):
             raise PermissionDenied("session belongs to another competition")
         return identity.actor
 
@@ -128,7 +131,12 @@ class WkView(APIView):
         return registry.get(cid)
 
     def run(self, cid: str, actor: Actor | None, command: str, args: dict, content: bytes | None = None):
-        return self.runtime(cid).execute(actor, command, args, content)
+        runtime = self.runtime(cid)
+        before = runtime.desk.cursor
+        result = runtime.execute(actor, command, args, content)
+        if runtime.desk.cursor != before:    # only judging events concern the live screens
+            live.changed(runtime)
+        return result
 
 
 # ===================================================================== auth
@@ -234,6 +242,38 @@ class StaffView(WkView):
 
 
 # ===================================================================== competitions
+def apply_overrides(config_yaml: str, overrides: dict) -> str:
+    """Set id/name/date of the YAML's ``competition`` section (templates are reused)."""
+    if not overrides:
+        return config_yaml
+    raw = yaml.safe_load(config_yaml)
+    if not isinstance(raw, dict) or not isinstance(raw.get("competition"), dict):
+        raise ValueError("competition YAML needs a 'competition' section")
+    raw["competition"].update(overrides)
+    return yaml.safe_dump(raw, allow_unicode=True, sort_keys=False)
+
+
+class PublicCompetitionsView(WkView):
+    """Names of the competitions for the judges' seat login (no secrets)."""
+
+    authentication_classes: list = []
+
+    def get(self, request):
+        return Response([{"id": r.id, "name": r.name} for r in CompetitionRecord.objects.order_by("-created_at")])
+
+
+class CompetitionTemplatesView(WkView):
+    def get(self, request):
+        self.staff(request, Role.ORGANISER)
+        templates = []
+        for path in sorted(TEMPLATE_DIR.glob("*.yaml")):
+            text = path.read_text(encoding="utf-8")
+            c = parse_competition(text)
+            templates.append({"key": path.stem, "id": c.id, "name": c.name,
+                              "date": c.date.isoformat() if c.date else None, "config_yaml": text})
+        return Response(templates)
+
+
 class CompetitionsView(WkView):
     def get(self, request):
         self.staff(request)
@@ -243,7 +283,9 @@ class CompetitionsView(WkView):
     def post(self, request):
         self.staff(request, Role.ORGANISER)
         data = body(s.CompetitionCreate, request)
+        overrides = {k: data[k] for k in ("id", "name", "date") if k in data}
         try:
+            data["config_yaml"] = apply_overrides(data["config_yaml"], overrides)
             competition = parse_competition(data["config_yaml"])
         except (yaml.YAMLError, KeyError, TypeError, AttributeError) as exc:
             raise ValueError(f"invalid competition YAML: {exc}") from None
@@ -263,11 +305,20 @@ class CompetitionView(WkView):
         c = rt.competition
         return Response({"id": c.id, "name": c.name, "season": c.season, "gender": c.gender,
                          "ruleset": c.ruleset, "apparatus": c.apparatus,
+                         "date": c.date.isoformat() if c.date else None,
                          "registration_deadline": rt.registration.deadline.isoformat(),
+                         "registration_open": rt.registration.is_open,
+                         "vaults": to_json(c.vaults),
                          "classes": to_json(list(c.classes.values())), "titles": c.titles})
 
 
 class ClubInvitesView(WkView):
+    def get(self, request, cid):
+        self.staff(request, Role.ORGANISER)
+        self.runtime(cid)
+        return Response([{"club": i.club, "revoked": i.revoked, "created_at": i.created_at.isoformat()}
+                         for i in ClubInvite.objects.filter(competition_id=cid).order_by("club", "created_at")])
+
     def post(self, request, cid):
         self.staff(request, Role.ORGANISER)
         data = body(s.InviteCreate, request)
@@ -504,8 +555,12 @@ class PerformanceView(WkView):
     def get(self, request, cid, eid, apparatus):
         actor = self.actor(request, cid)
         attempt = int_param(request, "attempt", 1, 3, default=1)
-        return Response(to_json(self.runtime(cid).desk.view(by=actor, entry_id=eid, apparatus=apparatus,
-                                                            attempt=attempt)))
+        desk = self.runtime(cid).desk
+        data = to_json(desk.view(by=actor, entry_id=eid, apparatus=apparatus, attempt=attempt))
+        if actor.role in STAFF or "D1" in actor.seat_roles:
+            data["difficulty"] = to_json(desk.difficulty(by=actor, entry_id=eid, apparatus=apparatus,
+                                                         attempt=attempt))
+        return Response(data)
 
 
 class PerformanceCommandView(WkView):
@@ -653,7 +708,10 @@ class ResultsExcelView(WkView):
 class EventsView(WkView):
     def get(self, request, cid):
         self.actor(request, cid)
-        items, cursor = self.runtime(cid).desk.events_since(int_param(request, "cursor", 0, 10**9, default=0))
+        desk = self.runtime(cid).desk
+        if request.query_params.get("latest") in ("1", "true"):    # a new screen starts from now
+            return Response({"events": [], "cursor": desk.cursor})
+        items, cursor = desk.events_since(int_param(request, "cursor", 0, 10**9, default=0))
         return Response({"events": to_json(items), "cursor": cursor})
 
 
