@@ -5,7 +5,7 @@ import { ArrowLeft, Printer } from 'lucide-react';
 import { Alert, Button, Spinner } from '../../components/ui';
 import { navigate } from '../../services/router';
 import { q, wk } from '../../services/wkApi';
-import { durchgaenge, eRoles, fmt, fmtDate, fmtDateTime, fullName, seatSummary, yearRange } from '../../services/wkText';
+import { durchgaenge, eRoles, fmt, fmtDate, fmtDateTime, fullName, seatSummary, yearRange, errorText } from '../../services/wkText';
 import type { WkCompetition, WkEntry, WkPanel, WkResultRow, WkTitle } from '../../types';
 
 export type PrintDoc = 'startliste' | 'kampfrichter' | 'ergebnisse' | 'siegerehrung' | 'teilnehmer';
@@ -65,7 +65,7 @@ export const PrintView: React.FC<{ cid: string; doc: string | undefined; query: 
 
   useEffect(() => {
     setData(null);
-    loadData(cid, kind, classes).then(setData).catch(err => setError(err instanceof Error ? err.message : String(err)));
+    loadData(cid, kind, classes).then(setData).catch(err => setError(errorText(err)));
   }, [cid, kind, classes]);
 
   useEffect(() => {

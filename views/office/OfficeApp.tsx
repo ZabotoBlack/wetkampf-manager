@@ -10,7 +10,8 @@ import {
 } from '../../components/ui';
 import { navigate, type Route } from '../../services/router';
 import { wk } from '../../services/wkApi';
-import { ROLE_LABEL, fmtDateTime, localToIso } from '../../services/wkText';
+import { useAction } from '../../services/wkHooks';
+import { ROLE_LABEL, fmtDateTime, localToIso, errorText } from '../../services/wkText';
 import { Overview } from './Overview';
 import { Entries } from './Entries';
 import { Clubs } from './Clubs';
@@ -64,22 +65,15 @@ export const OfficeApp: React.FC<{ route: Route }> = ({ route }) => {
 const StaffLogin: React.FC<{ other: WkMe | null; onLoggedIn: (me: WkMe) => void }> = ({ other, onLoggedIn }) => {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
-  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const submit = async (e: React.FormEvent) => {
+  const [busy, run] = useAction(setError);
+  const submit = (e: React.FormEvent) => run(async () => {
     e.preventDefault();
-    setBusy(true);
     setError(null);
-    try {
-      await wk.staffLogin(username, password);
-      const me = await wk.me();
-      if (me) onLoggedIn(me);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setBusy(false);
-    }
-  };
+    await wk.staffLogin(username, password);
+    const me = await wk.me();
+    if (me) onLoggedIn(me);
+  });
   return (
     <div className="min-h-screen bg-gray-100 flex flex-col">
       <header className="bg-blue-700 text-white">
@@ -169,7 +163,6 @@ const CreateCompetitionSheet: React.FC<{ onClose: () => void }> = ({ onClose }) 
   const [date, setDate] = useState('');
   const [deadline, setDeadline] = useState(defaultDeadline(''));
   const [showYaml, setShowYaml] = useState(false);
-  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const applyTemplate = useCallback((t: WkTemplate) => {
@@ -205,20 +198,14 @@ const CreateCompetitionSheet: React.FC<{ onClose: () => void }> = ({ onClose }) 
   const idValid = /^[a-z0-9][a-z0-9-]{2,63}$/.test(id);
   const ready = !!yaml && !!name.trim() && idValid && !!deadline;
 
-  const create = async () => {
-    setBusy(true);
+  const [busy, run] = useAction(setError);
+  const create = () => run(async () => {
     setError(null);
-    try {
-      const created = await wk.createCompetition({ config_yaml: yaml, registration_deadline: localToIso(deadline),
-        id, name: name.trim(), ...(date ? { date } : {}) });
-      toast(`${created.name} angelegt`);
-      navigate(`/buero/${created.id}`);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setBusy(false);
-    }
-  };
+    const created = await wk.createCompetition({ config_yaml: yaml, registration_deadline: localToIso(deadline),
+      id, name: name.trim(), ...(date ? { date } : {}) });
+    toast(`${created.name} angelegt`);
+    navigate(`/buero/${created.id}`);
+  });
 
   return (
     <Sheet open wide title="Neuer Wettkampf" onClose={onClose} footer={<>
@@ -271,23 +258,16 @@ const StaffAccountSheet: React.FC<{ onClose: () => void }> = ({ onClose }) => {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [role, setRole] = useState<StaffRole>('head_judge');
-  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const valid = /^[A-Za-z0-9_.-]{3,64}$/.test(username) && password.length >= 12;
-  const save = async () => {
-    setBusy(true);
+  const [busy, run] = useAction(setError);
+  const save = () => run(async () => {
     setError(null);
-    try {
-      await wk.createStaff(username, password, role);
-      toast(`Konto ${username} (${ROLE_LABEL[role]}) angelegt`);
-      setUsername('');
-      setPassword('');
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setBusy(false);
-    }
-  };
+    await wk.createStaff(username, password, role);
+    toast(`Konto ${username} (${ROLE_LABEL[role]}) angelegt`);
+    setUsername('');
+    setPassword('');
+  });
   return (
     <Sheet open title="Konto anlegen" onClose={onClose} footer={<>
       <Button variant="secondary" onClick={onClose}>Schließen</Button>
@@ -326,7 +306,7 @@ const CompetitionOffice: React.FC<{ me: WkMe; cid: string; section?: SectionKey;
       setCompetition(await wk.competition(cid));
       setError(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(errorText(err));
     }
   }, [cid]);
   useEffect(() => { void reloadCompetition(); }, [reloadCompetition]);

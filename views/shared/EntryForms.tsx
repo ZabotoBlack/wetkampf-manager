@@ -3,7 +3,8 @@ import { Download, FileSpreadsheet, Music, Upload } from 'lucide-react';
 import { useToast } from '../../components/Toast';
 import { Alert, Badge, Button, Field, Input, Section, Segmented, Select, Sheet } from '../../components/ui';
 import { downloadFile, musicUrl, wk } from '../../services/wkApi';
-import { fullName, gymnastsWord, issueText, PROGRAM_LABEL, yearRange } from '../../services/wkText';
+import { useAction } from '../../services/wkHooks';
+import { fullName, gymnastsWord, issueText, PROGRAM_LABEL, yearRange, errorText } from '../../services/wkText';
 import type { WkClass, WkCompetition, WkEntry, WkImportResult, WkJudge } from '../../types';
 
 const accepts = (c: WkClass, year: number) =>
@@ -31,7 +32,6 @@ export const EntrySheet: React.FC<{ competition: WkCompetition; entry?: WkEntry;
   const [birthYear, setBirthYear] = useState(entry ? String(entry.birth_year) : '');
   const [classCode, setClassCode] = useState(entry?.class_code ?? '');
   const [levels, setLevels] = useState<Record<string, string>>(entry?.levels ?? {});
-  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const editing = !!entry;
   const year = /^\d{4}$/.test(birthYear) ? Number(birthYear) : null;
@@ -51,23 +51,17 @@ export const EntrySheet: React.FC<{ competition: WkCompetition; entry?: WkEntry;
   const missing = !club.trim() || !firstName.trim() || !lastName.trim() || !year || !cls
     || competition.apparatus.some(a => !levels[a]);
 
-  const save = async () => {
+  const [busy, run] = useAction(setError);
+  const save = () => run(async () => {
     if (missing) return setError('Bitte alle Felder ausfüllen.');
-    setBusy(true);
     setError(null);
-    try {
-      const saved = editing
-        ? await wk.updateLevels(competition.id, entry.id, levels)
-        : await wk.addEntry(competition.id, { club: club.trim(), first_name: firstName.trim(), last_name: lastName.trim(),
-          birth_year: year!, class_code: classCode, levels });
-      toast(editing ? 'Stufen gespeichert' : `${fullName(saved)} gemeldet`);
-      onSaved(saved);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setBusy(false);
-    }
-  };
+    const saved = editing
+      ? await wk.updateLevels(competition.id, entry.id, levels)
+      : await wk.addEntry(competition.id, { club: club.trim(), first_name: firstName.trim(), last_name: lastName.trim(),
+        birth_year: year!, class_code: classCode, levels });
+    toast(editing ? 'Stufen gespeichert' : `${fullName(saved)} gemeldet`);
+    onSaved(saved);
+  });
 
   return (
     <Sheet open wide title={editing ? `Stufen ändern · ${fullName(entry)}` : `${gymnastsWord(competition, false)} melden`}
@@ -171,7 +165,7 @@ export const MusicSheet: React.FC<{ cid: string; entry: WkEntry; canUpload: bool
       setVersion(v => v + 1);
       onSaved();
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(errorText(err));
     } finally {
       setBusy(false);
       if (input.current) input.current.value = '';
@@ -215,25 +209,18 @@ export const JudgeSheet: React.FC<{ competition: WkCompetition; fixedClub?: stri
   const [area, setArea] = useState<'P' | 'LK'>('P');
   const [license, setLicense] = useState('');
   const [excluded, setExcluded] = useState('');
-  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const incomplete = !club.trim() || !name.trim() || !license.trim();
 
-  const save = async () => {
+  const [busy, run] = useAction(setError);
+  const save = () => run(async () => {
     if (incomplete) return setError('Bitte Name und Lizenz angeben.');
-    setBusy(true);
     setError(null);
-    try {
-      const judge = await wk.addJudge(competition.id, { club: club.trim(), name: name.trim(), area, license: license.trim(),
-        excluded_apparatus: excluded || null });
-      toast(`${judge.name} als Kampfrichter gemeldet`);
-      onSaved(judge);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setBusy(false);
-    }
-  };
+    const judge = await wk.addJudge(competition.id, { club: club.trim(), name: name.trim(), area, license: license.trim(),
+      excluded_apparatus: excluded || null });
+    toast(`${judge.name} als Kampfrichter gemeldet`);
+    onSaved(judge);
+  });
 
   return (
     <Sheet open title="Kampfrichter melden" onClose={onClose} footer={<>
@@ -295,7 +282,7 @@ export const ImportPanel: React.FC<{ competition: WkCompetition; asClub: boolean
     } catch (err) {
       const body = (err as { body?: unknown }).body as Partial<WkImportResult> | undefined;
       if (body?.errors?.length) setResult({ created: [], skipped: [], errors: body.errors });
-      else setError(err instanceof Error ? err.message : String(err));
+      else setError(errorText(err));
     } finally {
       setBusy(false);
       if (input.current) input.current.value = '';

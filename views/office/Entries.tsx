@@ -5,7 +5,8 @@ import {
   Alert, Button, ConfirmSheet, EmptyState, Field, Input, Section, Select, Sheet, Spinner, Textarea,
 } from '../../components/ui';
 import { wk } from '../../services/wkApi';
-import { fullName, gymnastsWord, isKuer, issueText } from '../../services/wkText';
+import { useAction } from '../../services/wkHooks';
+import { fullName, gymnastsWord, isKuer, issueText, errorText } from '../../services/wkText';
 import { EntrySheet, EntrySummary, ImportPanel, MusicSheet } from '../shared/EntryForms';
 import type { OfficeProps } from './OfficeApp';
 import type { WkEntry } from '../../types';
@@ -21,7 +22,6 @@ export const Entries: React.FC<OfficeProps> = ({ role, competition }) => {
   const [classCode, setClassCode] = useState('');
   const [issuesOnly, setIssuesOnly] = useState(false);
   const [sheet, setSheet] = useState<{ kind: 'add' | 'import' } | { kind: 'levels' | 'music' | 'override' | 'withdraw' | 'menu'; entry: WkEntry } | null>(null);
-  const [busy, setBusy] = useState(false);
   const hasBoden = competition.apparatus.includes('Boden');
   const word = gymnastsWord(competition);
 
@@ -30,7 +30,7 @@ export const Entries: React.FC<OfficeProps> = ({ role, competition }) => {
       setEntries(await wk.entries(cid));
       setError(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(errorText(err));
     }
   }, [cid]);
   useEffect(() => { void load(); }, [load]);
@@ -49,18 +49,12 @@ export const Entries: React.FC<OfficeProps> = ({ role, competition }) => {
   const close = () => setSheet(null);
   const saved = () => { close(); void load(); };
 
-  const withdraw = async (entry: WkEntry) => {
-    setBusy(true);
-    try {
-      await wk.withdraw(cid, entry.id);
-      toast(`${fullName(entry)} abgemeldet`);
-      saved();
-    } catch (err) {
-      toast(err instanceof Error ? err.message : String(err), 'error');
-    } finally {
-      setBusy(false);
-    }
-  };
+  const [busy, run] = useAction(message => toast(message, 'error'));
+  const withdraw = (entry: WkEntry) => run(async () => {
+    await wk.withdraw(cid, entry.id);
+    toast(`${fullName(entry)} abgemeldet`);
+    saved();
+  });
 
   const actions = (entry: WkEntry) => [
     hasBoden && { key: 'music', label: 'Musik', icon: <Music className="w-4 h-4" aria-hidden /> },
@@ -162,23 +156,16 @@ const OverrideSheet: React.FC<{ cid: string; entry: WkEntry; onClose: () => void
   const toast = useToast();
   const [index, setIndex] = useState(0);
   const [reason, setReason] = useState('');
-  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const issue = entry.issues[index];
-  const save = async () => {
+  const [busy, run] = useAction(setError);
+  const save = () => run(async () => {
     if (!issue) return;
-    setBusy(true);
     setError(null);
-    try {
-      await wk.override(cid, entry.id, issue.code, issue.apparatus, reason.trim());
-      toast('Hinweis freigegeben');
-      onSaved();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setBusy(false);
-    }
-  };
+    await wk.override(cid, entry.id, issue.code, issue.apparatus, reason.trim());
+    toast('Hinweis freigegeben');
+    onSaved();
+  });
   return (
     <Sheet open title={`Hinweis freigeben · ${fullName(entry)}`} onClose={onClose} footer={<>
       <Button variant="secondary" onClick={onClose}>Abbrechen</Button>

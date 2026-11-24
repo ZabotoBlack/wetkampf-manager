@@ -1,7 +1,8 @@
-// Hooks shared by the competition workflow screens: live events (WebSocket push + HTTP)
-// and keeping screens awake.
-import { useCallback, useEffect, useRef, useState } from 'react';
+// Hooks shared by the competition workflow screens: live events (WebSocket push + HTTP),
+// keeping screens awake and running a button's action.
+import { useEffect, useRef, useState } from 'react';
 import { wk, WkError } from './wkApi';
+import { errorText } from './wkText';
 import type { WkEvent } from '../types';
 
 // ---------------------------------------------------------------- live push
@@ -162,33 +163,21 @@ export function useWakeLock(active: boolean): void {
   }, [active]);
 }
 
-/** Loads data, with reload and error state. ``deps`` change → reload. */
-export function useLoad<T>(load: () => Promise<T>, deps: unknown[]): {
-  data: T | null; error: string | null; loading: boolean; reload: () => Promise<void>; setData: (d: T) => void;
-} {
-  const [data, setData] = useState<T | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
-  const loader = useRef(load);
-  loader.current = load;
-
-  const reload = useCallback(async () => {
+/**
+ * Busy flag for a button's async action. ``run(action)`` sets it while the action runs; a
+ * failure goes to ``onError`` as a German message (a toast or the form's error line).
+ */
+export function useAction(onError: (message: string) => void): [boolean, (action: () => Promise<unknown>) => Promise<void>] {
+  const [busy, setBusy] = useState(false);
+  const run = async (action: () => Promise<unknown>) => {
+    setBusy(true);
     try {
-      const value = await loader.current();
-      setData(value);
-      setError(null);
+      await action();
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      onError(errorText(err));
     } finally {
-      setLoading(false);
+      setBusy(false);
     }
-  }, []);
-
-  useEffect(() => {
-    setLoading(true);
-    void reload();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, deps);
-
-  return { data, error, loading, reload, setData };
+  };
+  return [busy, run];
 }

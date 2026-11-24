@@ -3,7 +3,7 @@ import { Crown, Medal, Trophy } from 'lucide-react';
 import { Alert, Badge, EmptyState, Section, Select, Spinner, cx } from '../../components/ui';
 import { wk } from '../../services/wkApi';
 import { useLiveEvents } from '../../services/wkHooks';
-import { fmt } from '../../services/wkText';
+import { fmt, errorText } from '../../services/wkText';
 import type { WkCompetition, WkResultRow, WkTitle } from '../../types';
 
 const PLACE_STYLE: Record<number, string> = {
@@ -28,7 +28,7 @@ export const Results: React.FC<{ competition: WkCompetition; ownClub?: string | 
       setRows(await wk.results(cid, classCode));
       setError(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(errorText(err));
     }
   }, [cid, classCode]);
 
