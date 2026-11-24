@@ -13,15 +13,24 @@ type PushListener = (cursor: number | null) => void;   // null = socket closed
 interface Hub { ws: WebSocket | null; listeners: Set<PushListener>; delay: number; timer?: ReturnType<typeof setTimeout> }
 const hubs = new Map<string, Hub>();
 
-function socketUrl(cid: string): string {
-  const scheme = location.protocol === 'https:' ? 'wss:' : 'ws:';
-  return `${scheme}//${location.host}/ws/v2/competitions/${encodeURIComponent(cid)}/events`;
+// Competition ids as the backend allows them (competition/views.py COMPETITION_ID).
+const COMPETITION_ID = /^[a-z0-9][a-z0-9-]{2,63}$/;
+
+/** Socket on this page's own host; ``null`` for anything that is not a competition id
+ *  (the id comes from the address bar). */
+function socketUrl(cid: string): URL | null {
+  if (!COMPETITION_ID.test(cid)) return null;
+  const url = new URL(`/ws/v2/competitions/${cid}/events`, window.location.origin);
+  url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
+  return url;
 }
 
 function connect(cid: string, hub: Hub): void {
+  const url = socketUrl(cid);
+  if (!url) return;   // polling only
   let ws: WebSocket;
   try {
-    ws = new WebSocket(socketUrl(cid));
+    ws = new WebSocket(url);
   } catch {
     return;   // no WebSocket support: polling only
   }
