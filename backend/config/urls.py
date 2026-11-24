@@ -1,5 +1,6 @@
 from django.contrib import admin
 from django.urls import include, path, re_path
+from django.views.decorators.cache import never_cache
 from django.views.generic import TemplateView
 
 from . import views
@@ -11,7 +12,7 @@ urlpatterns = [
     path("api/auth/csrf", views.csrf),
     re_path(
         r"^(?!api/|admin/|static/|ws/).*$",
-        TemplateView.as_view(template_name="index.html"),
+        never_cache(TemplateView.as_view(template_name="index.html")),   # always the current asset names
         name="spa",
     ),
 ]

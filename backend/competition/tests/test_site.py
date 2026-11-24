@@ -38,3 +38,20 @@ def test_server_errors_under_api_are_json(rf):
     assert internal_error(rf.get("/api/v2/me")).status_code == 500
     assert b"SERVER_ERROR" in internal_error(rf.get("/api/v2/me")).content
     assert internal_error(rf.get("/admin/")).status_code == 500
+
+
+@pytest.mark.django_db
+def test_the_spa_page_is_never_cached(client, settings, tmp_path):
+    """index.html names the current hashed asset files; a cached copy would load old ones."""
+    (tmp_path / "index.html").write_text("<div id='root'></div>", encoding="utf-8")
+    settings.TEMPLATES = [{**settings.TEMPLATES[0], "DIRS": [tmp_path]}]
+    response = client.get("/buero")
+    assert response.status_code == 200 and "no-cache" in response["Cache-Control"]
+
+
+def test_hashed_assets_are_cached_for_good():
+    import re
+
+    from config.settings import WHITENOISE_IMMUTABLE_FILE_TEST
+    assert re.search(WHITENOISE_IMMUTABLE_FILE_TEST, "/static/assets/index-hP74cZ9M.js")
+    assert not re.search(WHITENOISE_IMMUTABLE_FILE_TEST, "/static/admin/css/base.css")

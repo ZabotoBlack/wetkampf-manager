@@ -6,7 +6,11 @@ WORKDIR /src
 COPY package*.json ./
 # Lock file only, no package install scripts (same as CI).
 RUN npm ci --ignore-scripts --no-audit --no-fund
-COPY . .
+# Frontend sources only: a backend change does not rebuild the SPA (layer cache).
+COPY index.html index.tsx App.tsx index.css types.ts vite-env.d.ts vite.config.ts tsconfig.json ./
+COPY components ./components
+COPY views ./views
+COPY services ./services
 RUN npm run build
 
 # ---- Stage 2: Django + SPA in one image ----
@@ -41,11 +45,12 @@ COPY --from=frontend /src/dist ./frontend_dist
 RUN DJANGO_SECRET_KEY=collectstatic-build-key \
     DJANGO_ALLOWED_HOSTS=localhost \
     DATABASE_URL=sqlite:///tmp/build.sqlite3 \
-    python manage.py collectstatic --noinput
+    python manage.py collectstatic --noinput \
+    && python -m compileall -q -j 0 /app \
+    && chmod +x docker-entrypoint.sh
 
-RUN chmod +x docker-entrypoint.sh \
-    && chown -R appuser:appgroup /app
-
+# The app only reads /app (static files are collected above, data lives in Postgres):
+# root-owned files stay read-only for appuser, and no chown layer copies the whole tree.
 USER appuser:appgroup
 
 EXPOSE 8000

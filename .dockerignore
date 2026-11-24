@@ -1,16 +1,35 @@
-node_modules
-dist
-.git
-.gitignore
-.env
-.env.*
-*.md
-.vscode
-.idea
-.DS_Store
-__pycache__
-*.pyc
-.pytest_cache
-.venv
-venv
-backups
+# Allowlist: the build context holds only what the image needs (small, fast, no local
+# databases, caches or secrets). A new top-level frontend file must be added here and in
+# the Dockerfile's frontend stage.
+*
+!package.json
+!package-lock.json
+!index.html
+!index.tsx
+!App.tsx
+!index.css
+!types.ts
+!vite-env.d.ts
+!vite.config.ts
+!tsconfig.json
+!components
+!views
+!services
+!backend
+
+# Backend: tests, dev tools and local files stay out of the image.
+backend/**/__pycache__
+backend/**/tests
+backend/conftest.py
+backend/pytest.ini
+backend/.coveragerc
+backend/ruff.toml
+backend/tools
+backend/requirements-dev.*
+backend/requirements.in
+backend/api
+backend/staticfiles
+backend/frontend_dist
+backend/*.sqlite3
+backend/.pytest_cache
+backend/.ruff_cache

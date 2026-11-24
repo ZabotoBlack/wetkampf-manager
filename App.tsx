@@ -1,10 +1,14 @@
-import React from 'react';
+import React, { Suspense, lazy } from 'react';
 import { useRoute } from './services/router';
 import { ToastProvider } from './components/Toast';
+import { ErrorBoundary } from './components/ErrorBoundary';
+import { Spinner } from './components/ui';
 import { Start } from './views/Start';
-import { JudgeApp } from './views/judge/JudgeApp';
-import { ClubApp } from './views/club/ClubApp';
-import { OfficeApp } from './views/office/OfficeApp';
+
+// Each area is its own chunk: a judge's phone loads the judge pad, not the office.
+const JudgeApp = lazy(() => import('./views/judge/JudgeApp').then(m => ({ default: m.JudgeApp })));
+const ClubApp = lazy(() => import('./views/club/ClubApp').then(m => ({ default: m.ClubApp })));
+const OfficeApp = lazy(() => import('./views/office/OfficeApp').then(m => ({ default: m.OfficeApp })));
 
 /**
  * Areas (hash routes):
@@ -17,12 +21,16 @@ const App: React.FC = () => {
   const route = useRoute();
   const area = route.path[0] ?? '';
   return (
-    <ToastProvider>
-      {area === 'kampfrichter' ? <JudgeApp route={route} />
-        : area === 'verein' ? <ClubApp route={route} />
-          : area === 'buero' ? <OfficeApp route={route} />
-            : <Start />}
-    </ToastProvider>
+    <ErrorBoundary>
+      <ToastProvider>
+        <Suspense fallback={<div className="min-h-screen bg-gray-100"><Spinner /></div>}>
+          {area === 'kampfrichter' ? <JudgeApp route={route} />
+            : area === 'verein' ? <ClubApp route={route} />
+              : area === 'buero' ? <OfficeApp route={route} />
+                : <Start />}
+        </Suspense>
+      </ToastProvider>
+    </ErrorBoundary>
   );
 };
 
