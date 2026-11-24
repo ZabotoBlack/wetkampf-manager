@@ -10,7 +10,7 @@ urlpatterns = [
     path("api/health", views.health),
     path("api/auth/csrf", views.csrf),
     re_path(
-        r"^(?!api/|admin/|static/|media/|ws/).*$",
+        r"^(?!api/|admin/|static/|ws/).*$",
         TemplateView.as_view(template_name="index.html"),
         name="spa",
     ),

@@ -23,8 +23,6 @@ services:
     environment:
       DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
       TRUST_PROXY: "true"          # requests arrive through Caddy (client address in X-Forwarded-For)
-    volumes:
-      - app_media:/app/media
     depends_on:
       db:
         condition: service_healthy
@@ -49,6 +47,5 @@ services:
 
 volumes:
   postgres_data:
-  app_media:
   caddy_data:
   caddy_config:
