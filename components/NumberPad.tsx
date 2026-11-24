@@ -48,9 +48,9 @@ export const NumberPad: React.FC<{
           onContextMenu={e => { if (k === 'back') { e.preventDefault(); press('clear'); } }}
           aria-label={k === 'back' ? 'Löschen' : k === ',' ? 'Komma' : k}
           className={cx('min-h-[64px] md:min-h-[72px] rounded-xl text-3xl font-semibold transition-colors',
-            'focus:outline-none focus-visible:ring-4 focus-visible:ring-blue-300 disabled:opacity-40',
+            'focus:outline-hidden focus-visible:ring-4 focus-visible:ring-blue-300 disabled:opacity-40',
             k === 'back' ? 'bg-gray-200 text-gray-700 active:bg-gray-300 flex items-center justify-center'
-              : 'bg-white border border-gray-300 text-gray-900 shadow-sm active:bg-blue-50')}>
+              : 'bg-white border border-gray-300 text-gray-900 shadow-xs active:bg-blue-50')}>
           {k === 'back' ? <Delete className="w-8 h-8" aria-hidden /> : k}
         </button>
       ))}

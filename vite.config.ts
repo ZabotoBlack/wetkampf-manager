@@ -1,5 +1,6 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
+import tailwindcss from '@tailwindcss/vite';
 
 export default defineConfig(({ command }) => ({
   // In dev, Vite serves at the root. In a built bundle, Django serves the
@@ -15,5 +16,5 @@ export default defineConfig(({ command }) => ({
       '/ws': { target: 'ws://127.0.0.1:8000', ws: true },
     },
   },
-  plugins: [react()],
+  plugins: [react(), tailwindcss()],
 }));

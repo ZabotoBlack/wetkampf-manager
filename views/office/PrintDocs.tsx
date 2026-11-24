@@ -86,7 +86,7 @@ export const PrintView: React.FC<{ cid: string; doc: string | undefined; query: 
       <main className="max-w-5xl mx-auto p-4 print:p-0 print:max-w-none">
         {error && <Alert tone="error">{error}</Alert>}
         {!data ? (!error && <Spinner />) : (
-          <div className="bg-white shadow-sm rounded-xl p-4 sm:p-6 print:shadow-none print:rounded-none print:p-0 overflow-x-auto print:overflow-visible print:text-black wk-doc">
+          <div className="bg-white shadow-xs rounded-xl p-4 sm:p-6 print:shadow-none print:rounded-none print:p-0 overflow-x-auto print:overflow-visible print:text-black wk-doc">
             {kind === 'startliste' && <StartLists data={data} dg={dg} stand={stand} />}
             {kind === 'kampfrichter' && <JudgeSheets data={data} dg={dg} stand={stand} />}
             {kind === 'ergebnisse' && <ResultLists data={data} stand={stand} />}
@@ -200,7 +200,7 @@ const JudgeSheets: React.FC<{ data: Data; dg: number | null; stand: string }> = 
                         <Td rowSpan={attempts.length}>{e?.levels[panel.apparatus] ?? ''}</Td>
                       </>}
                       {vault && <Td className="text-xs text-gray-600 whitespace-nowrap">{a}. Sprung</Td>}
-                      {marks.map(m => <Td key={m} className="h-8 min-w-[3.5rem]" />)}
+                      {marks.map(m => <Td key={m} className="h-8 min-w-14" />)}
                     </tr>
                   ));
                 })}
@@ -295,7 +295,7 @@ const Ceremony: React.FC<{ data: Data; stand: string }> = ({ data, stand }) => {
     <>
       <DocHeader competition={data.competition} title="Siegerehrung" stand={stand}
         sub={`Medaillen: ${counts.map((n, i) => `${n} × ${MEDAL[i]}`).join(' · ')}`} />
-      {open.length > 0 && <p className="text-sm mb-3 border border-gray-400 rounded p-2">Noch nicht vollständig gewertet: {open.join(', ')}</p>}
+      {open.length > 0 && <p className="text-sm mb-3 border border-gray-400 rounded-sm p-2">Noch nicht vollständig gewertet: {open.join(', ')}</p>}
       {podium.map(({ code, rows }) => (
         <section key={code} className="wk-page-break mb-4">
           <h3 className="font-bold border-b border-gray-400 mb-1">{code}</h3>

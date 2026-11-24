@@ -20,9 +20,9 @@ export function AppShell<K extends string>({ title, subtitle, nav, active, onNav
   const hasNav = !!nav && nav.length > 1;
   return (
     <div className={cx('min-h-screen flex flex-col bg-gray-100', hasNav && 'pb-[calc(68px+env(safe-area-inset-bottom))] md:pb-0')}>
-      <header className="bg-blue-700 text-white shadow print:hidden sticky top-0 z-30">
+      <header className="bg-blue-700 text-white shadow-sm print:hidden sticky top-0 z-30">
         <div className="max-w-6xl mx-auto px-4 py-2 flex items-center gap-3 min-h-[56px]">
-          <a href="#/" className="shrink-0 rounded-md p-1 -ml-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-white" aria-label="Startseite">
+          <a href="#/" className="shrink-0 rounded-md p-1 -ml-1 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-white" aria-label="Startseite">
             <Activity className="w-6 h-6" aria-hidden />
           </a>
           <div className="min-w-0 flex-1">
@@ -31,7 +31,7 @@ export function AppShell<K extends string>({ title, subtitle, nav, active, onNav
           </div>
           {headerExtra}
           {onLogout && (
-            <button type="button" onClick={onLogout} className="flex items-center gap-1 rounded-lg px-2 py-2 text-blue-100 hover:bg-blue-600 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-white">
+            <button type="button" onClick={onLogout} className="flex items-center gap-1 rounded-lg px-2 py-2 text-blue-100 hover:bg-blue-600 hover:text-white focus:outline-hidden focus-visible:ring-2 focus-visible:ring-white">
               <LogOut className="w-5 h-5" aria-hidden />
               <span className="hidden sm:inline text-sm">Abmelden</span>
             </button>
@@ -44,7 +44,7 @@ export function AppShell<K extends string>({ title, subtitle, nav, active, onNav
                 <button key={item.key} type="button" onClick={() => onNavigate?.(item.key)}
                   aria-current={item.key === active ? 'page' : undefined}
                   className={cx('flex items-center gap-2 px-3 py-3 text-sm font-medium border-b-4 whitespace-nowrap',
-                    'focus:outline-none focus-visible:bg-blue-700',
+                    'focus:outline-hidden focus-visible:bg-blue-700',
                     item.key === active ? 'border-white text-white' : 'border-transparent text-blue-200 hover:text-white')}>
                   {item.icon}{item.label}
                 </button>
@@ -68,7 +68,7 @@ export function AppShell<K extends string>({ title, subtitle, nav, active, onNav
               <button key={item.key} type="button" onClick={() => onNavigate?.(item.key)}
                 aria-current={item.key === active ? 'page' : undefined}
                 className={cx('flex-1 min-w-0 px-0.5 flex flex-col items-center justify-center gap-0.5 py-2 min-h-[64px] text-[11px] font-medium',
-                  'focus:outline-none focus-visible:bg-blue-50',
+                  'focus:outline-hidden focus-visible:bg-blue-50',
                   item.key === active ? 'text-blue-700' : 'text-gray-500')}>
                 {item.icon}
                 <span className="leading-tight text-center">{item.label}</span>

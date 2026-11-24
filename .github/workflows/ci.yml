@@ -26,7 +26,7 @@ concurrency:
 
 env:
   PYTHON_VERSION: "3.13"      # same as the container image (python:3.13-slim)
-  NODE_VERSION: "24"          # same as the image's build stage (node:24-alpine)
+  NODE_VERSION: "26"          # same as the image's build stage (node:26-alpine)
   GITLEAKS_IMAGE: ghcr.io/gitleaks/gitleaks:v8.30.1
   TRIVY_IMAGE: aquasec/trivy:0.76.2
 
