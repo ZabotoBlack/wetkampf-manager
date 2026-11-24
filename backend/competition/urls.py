@@ -1,10 +1,27 @@
 """Routes of the competition workflow, mounted at /api/v2/ (config/urls.py)."""
 from django.urls import path
 
+from . import serializers as s
 from . import views as v
 
 C = "competitions/<slug:cid>/"
 P = C + "performances/<str:eid>/<str:apparatus>/"
+
+
+def command(base, method: str, name: str, serializer=None, **config):
+    """Route of one desk command: one HTTP method, the command and its request body. Each
+    gets its own view class, so the OpenAPI schema (DAST scan) lists it with its method."""
+    attrs = {"command": name, "serializer": serializer, "http_method_names": [method, "options"], **config}
+    return type(name.title().replace("_", "") + "View", (base,), attrs).as_view()
+
+
+def panel(method: str, name: str, serializer=None):
+    return command(v.PanelCommandView, method, name, serializer)
+
+
+def performance(method: str, name: str, serializer=None, **config):
+    return command(v.PerformanceCommandView, method, name, serializer, **config)
+
 
 urlpatterns = [
     path("auth/staff", v.StaffLoginView.as_view()),
@@ -35,21 +52,21 @@ urlpatterns = [
     # panels
     path(C + "panels", v.PanelsView.as_view()),
     path(C + "panels/<str:pid>", v.PanelView.as_view()),
-    path(C + "panels/<str:pid>/start-order", v.StartOrderView.as_view()),
-    path(C + "panels/<str:pid>/pins", v.PinsView.as_view()),
-    path(C + "panels/<str:pid>/defer", v.DeferView.as_view()),
-    path(C + "panels/<str:pid>/not-started", v.NotStartedView.as_view()),
-    path(C + "panels/<str:pid>/start-signal", v.StartSignalView.as_view()),
+    path(C + "panels/<str:pid>/start-order", panel("put", "set_start_order", s.StartOrder)),
+    path(C + "panels/<str:pid>/pins", panel("post", "issue_pins", s.PinRequest)),
+    path(C + "panels/<str:pid>/defer", panel("post", "defer", s.EntryRef)),
+    path(C + "panels/<str:pid>/not-started", panel("post", "mark_not_started", s.EntryRef)),
+    path(C + "panels/<str:pid>/start-signal", panel("post", "start_signal")),
     # performances
     path(P[:-1], v.PerformanceView.as_view()),
-    path(P + "e-marks", v.EMarksView.as_view()),
-    path(P + "p-difficulty", v.PDifficultyView.as_view()),
-    path(P + "vault", v.VaultView.as_view()),
-    path(P + "d", v.DView.as_view()),
-    path(P + "neutral", v.NeutralView.as_view()),
-    path(P + "confirm", v.ConfirmView.as_view()),
-    path(P + "paper-entry", v.PaperEntryView.as_view()),
-    path(P + "corrections", v.CorrectionsView.as_view()),
+    path(P + "e-marks", performance("post", "submit_e", s.EMark)),
+    path(P + "p-difficulty", performance("put", "set_p_difficulty", s.PDifficulty)),
+    path(P + "vault", performance("put", "set_vault", s.VaultCode, only_on="Sprung")),
+    path(P + "d", performance("put", "set_d", s.PointValue)),
+    path(P + "neutral", performance("put", "set_neutral", s.PointValue)),
+    path(P + "confirm", performance("post", "confirm", returns_result=True)),
+    path(P + "paper-entry", performance("post", "paper_entry", s.PaperEntry)),
+    path(P + "corrections", performance("post", "correct", s.Correction, returns_result=True)),
     path(P + "audit", v.AuditView.as_view()),
     # files
     path(C + "entries-import", v.EntriesImportView.as_view()),

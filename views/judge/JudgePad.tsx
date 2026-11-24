@@ -10,7 +10,7 @@ import {
 } from '../../components/ui';
 import { musicUrl, randomKey, wk, WkError } from '../../services/wkApi';
 import { useLiveEvents, useWakeLock } from '../../services/wkHooks';
-import { STATUS_LABEL, deductionError, fmt, fromMilli, eRoles as panelERoles, seatLabel, sumMilli, toMilli } from '../../services/wkText';
+import { STATUS_LABEL, deductionError, fmt, fromMilli, eRoles as panelERoles, seatLabel, sumMilli, toMilli, errorText } from '../../services/wkText';
 import { CorrectionSheet } from '../shared/CorrectionSheet';
 import type { WkCompetition, WkGymnast, WkMe, WkPanelDetail, WkPerformance } from '../../types';
 
@@ -60,7 +60,7 @@ export const JudgePad: React.FC<{ me: WkMe; onLogout: () => void; onSessionLost:
         setReseated(true);
         return;
       }
-      if (!(err instanceof WkError && err.offline)) setError(err instanceof Error ? err.message : String(err));
+      if (!(err instanceof WkError && err.offline)) setError(errorText(err));
     }
   }, [cid, pid, apparatus]);
 
@@ -193,7 +193,7 @@ const EPad: React.FC<{ cid: string; entryId: string; apparatus: string; attempt:
           await sleep(2000);
           continue;
         }
-        setError(err instanceof Error ? err.message : String(err));
+        setError(errorText(err));
         setState('idle');
         return;
       }
@@ -342,7 +342,7 @@ const D1Controls: React.FC<{ cid: string; competition: WkCompetition; panel: WkP
       if (done) toast(done);
       await refresh();
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(errorText(err));
     } finally {
       setBusy(null);
     }

@@ -503,51 +503,18 @@ class PanelView(WkView):
 
 
 class PanelCommandView(WkView):
-    """POST/PUT /panels/{pid}/<action> → one desk command."""
+    """POST/PUT /panels/{pid}/<action> → one desk command (configured per route in urls.py)."""
 
     command = ""
     serializer = None
 
-    def handle(self, request, cid, pid):
+    def post(self, request, cid, pid):
         actor = self.actor(request, cid)
         args = {"panel": pid, **(body(self.serializer, request) if self.serializer else {})}
         result = self.run(cid, actor, self.command, args)
         return Response({"pins": result} if self.command == "issue_pins" else {"ok": True})
 
-
-class StartOrderView(PanelCommandView):
-    command, serializer = "set_start_order", s.StartOrder
-
-    def put(self, request, cid, pid):
-        return self.handle(request, cid, pid)
-
-
-class PinsView(PanelCommandView):
-    command, serializer = "issue_pins", s.PinRequest
-
-    def post(self, request, cid, pid):
-        return self.handle(request, cid, pid)
-
-
-class DeferView(PanelCommandView):
-    command, serializer = "defer", s.EntryRef
-
-    def post(self, request, cid, pid):
-        return self.handle(request, cid, pid)
-
-
-class NotStartedView(PanelCommandView):
-    command, serializer = "mark_not_started", s.EntryRef
-
-    def post(self, request, cid, pid):
-        return self.handle(request, cid, pid)
-
-
-class StartSignalView(PanelCommandView):
-    command = "start_signal"
-
-    def post(self, request, cid, pid):
-        return self.handle(request, cid, pid)
+    put = post
 
 
 # ===================================================================== performances
@@ -564,76 +531,25 @@ class PerformanceView(WkView):
 
 
 class PerformanceCommandView(WkView):
+    """POST/PUT /performances/{eid}/{apparatus}/<action> → one desk command (configured per
+    route in urls.py)."""
+
     command = ""
     serializer = None
-    with_apparatus = True
+    only_on: str | None = None    # set: a command of this one apparatus (no apparatus argument)
     returns_result = False
 
-    def handle(self, request, cid, eid, apparatus):
+    def post(self, request, cid, eid, apparatus):
+        if self.only_on and apparatus != self.only_on:
+            raise ValueError(f"{self.command} only on {self.only_on}")
         actor = self.actor(request, cid)
         args = {"entry_id": eid, **(body(self.serializer, request) if self.serializer else {})}
-        if self.with_apparatus:
+        if not self.only_on:
             args["apparatus"] = apparatus
         result = self.run(cid, actor, self.command, args)
         return Response(to_json(result) if self.returns_result else {"ok": True})
 
-
-class EMarksView(PerformanceCommandView):
-    command, serializer = "submit_e", s.EMark
-
-    def post(self, request, cid, eid, apparatus):
-        return self.handle(request, cid, eid, apparatus)
-
-
-class PDifficultyView(PerformanceCommandView):
-    command, serializer = "set_p_difficulty", s.PDifficulty
-
-    def put(self, request, cid, eid, apparatus):
-        return self.handle(request, cid, eid, apparatus)
-
-
-class VaultView(PerformanceCommandView):
-    command, serializer, with_apparatus = "set_vault", s.VaultCode, False
-
-    def put(self, request, cid, eid, apparatus):
-        if apparatus != "Sprung":
-            raise ValueError("vault codes only on Sprung")
-        return self.handle(request, cid, eid, apparatus)
-
-
-class DView(PerformanceCommandView):
-    command, serializer = "set_d", s.PointValue
-
-    def put(self, request, cid, eid, apparatus):
-        return self.handle(request, cid, eid, apparatus)
-
-
-class NeutralView(PerformanceCommandView):
-    command, serializer = "set_neutral", s.PointValue
-
-    def put(self, request, cid, eid, apparatus):
-        return self.handle(request, cid, eid, apparatus)
-
-
-class ConfirmView(PerformanceCommandView):
-    command, returns_result = "confirm", True
-
-    def post(self, request, cid, eid, apparatus):
-        return self.handle(request, cid, eid, apparatus)
-
-
-class PaperEntryView(PerformanceCommandView):
-    command, serializer = "paper_entry", s.PaperEntry
-
-    def post(self, request, cid, eid, apparatus):
-        return self.handle(request, cid, eid, apparatus)
-
-
-class CorrectionsView(PerformanceCommandView):
-    command, serializer, returns_result = "correct", s.Correction, True
-
-    def post(self, request, cid, eid, apparatus):
-        return self.handle(request, cid, eid, apparatus)
+    put = post
 
 
 class AuditView(WkView):

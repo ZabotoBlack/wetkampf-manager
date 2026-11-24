@@ -39,8 +39,6 @@ INSTALLED_APPS = [
     "django.contrib.staticfiles",
     "channels",
     "rest_framework",
-    "import_export",
-    "simple_history",
     "tournament",
     "competition",
 ]
@@ -55,7 +53,6 @@ MIDDLEWARE = [
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
-    "simple_history.middleware.HistoryRequestMiddleware",
 ]
 
 ROOT_URLCONF = "config.urls"
@@ -87,10 +84,6 @@ DATABASES = {
 }
 
 AUTH_USER_MODEL = "tournament.User"
-AUTHENTICATION_BACKENDS = [
-    "tournament.auth.PinAuthenticationBackend",
-    "django.contrib.auth.backends.ModelBackend",
-]
 
 LANGUAGE_CODE = "de-de"
 TIME_ZONE = "Europe/Berlin"
@@ -112,18 +105,15 @@ STORAGES = {
     },
 }
 
-MEDIA_URL = "/media/"
-MEDIA_ROOT = BASE_DIR / "media"
-
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": [
         "rest_framework.authentication.SessionAuthentication",
     ],
-    # Reading needs a login; writes need the role permission of the resource.
+    # The competition views (WkView) check roles themselves; anything else needs a login.
     "DEFAULT_PERMISSION_CLASSES": [
-        "tournament.access.HasContextPermission",
+        "rest_framework.permissions.IsAuthenticated",
     ],
     "DEFAULT_RENDERER_CLASSES": [
         "rest_framework.renderers.JSONRenderer",

@@ -70,11 +70,6 @@ export const Start: React.FC = () => {
             </li>
           ))}
         </ul>
-        <p className="text-center mt-8">
-          <a href="#/liga" className="text-sm text-blue-100 underline hover:text-white">
-            Vereinsliga (bisherige Oberfläche mit 4-stelliger PIN)
-          </a>
-        </p>
       </main>
     </div>
   );

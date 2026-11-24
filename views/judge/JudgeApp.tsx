@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Gavel, KeyRound } from 'lucide-react';
 import { navigate, type Route } from '../../services/router';
-import { wk, WkError } from '../../services/wkApi';
+import { wk } from '../../services/wkApi';
+import { errorText } from '../../services/wkText';
 import { Alert, Button, Field, Input, Select, Spinner } from '../../components/ui';
 import { JudgePad } from './JudgePad';
 import type { WkCompetitionListItem, WkMe } from '../../types';
@@ -28,7 +29,7 @@ export const JudgeApp: React.FC<{ route: Route }> = ({ route }) => {
       .then(() => wk.me())
       .then(m => { setError(null); setMe(m); })
       .catch(err => {
-        setError(err instanceof Error ? err.message : String(err));
+        setError(errorText(err));
         setMe(null);
       });
   }, [linkCompetition, linkPin]);
@@ -68,7 +69,7 @@ const SeatLogin: React.FC<{ initialError: string | null; presetCompetition: stri
       const me = await wk.me();
       if (me) onLoggedIn(me);
     } catch (err) {
-      setError(err instanceof WkError ? err.message : String(err));
+      setError(errorText(err));
       setPin('');
     } finally {
       setBusy(false);

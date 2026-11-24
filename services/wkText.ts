@@ -22,7 +22,7 @@ export const STATUS_LABEL: Record<WkStatus, string> = {
   not_started: 'nicht angetreten',
 };
 
-export const ISSUE_LABEL: Record<string, string> = {
+const ISSUE_LABEL: Record<string, string> = {
   BIRTH_YEAR_NOT_IN_CLASS: 'Jahrgang passt nicht zur Klasse',
   UNKNOWN_APPARATUS: 'Unbekanntes Gerät',
   APPARATUS_MISSING: 'Stufe fehlt',
@@ -133,6 +133,9 @@ export function registrationState(c: WkCompetition): { open: boolean; text: stri
 }
 
 // ---------------------------------------------------------------- errors
+/** Message of a caught error (API errors are already translated). */
+export const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err));
+
 const DETAILS: [RegExp, string][] = [
   [/^wrong PIN$/, 'Die PIN stimmt nicht.'],
   [/^wrong username or password$/, 'Benutzername oder Passwort ist falsch.'],

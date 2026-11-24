@@ -5,7 +5,8 @@ import { useToast } from '../../components/Toast';
 import { Alert, Badge, Button, ConfirmSheet, EmptyState, Field, Input, Section, Spinner, Stat } from '../../components/ui';
 import { navigate, type Route } from '../../services/router';
 import { wk } from '../../services/wkApi';
-import { fullName, gymnastsWord, isKuer, registrationState } from '../../services/wkText';
+import { useAction } from '../../services/wkHooks';
+import { fullName, gymnastsWord, isKuer, registrationState, errorText } from '../../services/wkText';
 import { EntrySheet, EntrySummary, ImportPanel, JudgeSheet, MusicSheet } from '../shared/EntryForms';
 import { Results } from '../shared/Results';
 import type { WkCompetition, WkEntry, WkJudge, WkMe, WkQuota } from '../../types';
@@ -26,7 +27,7 @@ export const ClubApp: React.FC<{ route: Route }> = ({ route }) => {
       setError(null);
       setMe(await wk.me());
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(errorText(err));
       setMe(null);
     }
   }, []);
@@ -105,7 +106,7 @@ const ClubPortal: React.FC<{ me: WkMe; tab: Tab; onLogout: () => void }> = ({ me
       setQuota(q[club] ?? null);
       setError(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(errorText(err));
     }
   }, [cid, club]);
   useEffect(() => { void reload(); }, [reload]);
@@ -152,25 +153,18 @@ const ClubEntries: React.FC<{ competition: WkCompetition; club: string; entries:
   const [editing, setEditing] = useState<WkEntry | null>(null);
   const [music, setMusic] = useState<WkEntry | null>(null);
   const [withdrawing, setWithdrawing] = useState<WkEntry | null>(null);
-  const [busy, setBusy] = useState(false);
   const hasBoden = competition.apparatus.includes('Boden');
   const word = gymnastsWord(competition);
   const sorted = [...entries].sort((a, b) => a.class_code.localeCompare(b.class_code) || a.last_name.localeCompare(b.last_name));
 
-  const withdraw = async () => {
+  const [busy, run] = useAction(message => toast(message, 'error'));
+  const withdraw = () => run(async () => {
     if (!withdrawing) return;
-    setBusy(true);
-    try {
-      await wk.withdraw(competition.id, withdrawing.id);
-      toast(`${fullName(withdrawing)} abgemeldet`);
-      setWithdrawing(null);
-      await reload();
-    } catch (err) {
-      toast(err instanceof Error ? err.message : String(err), 'error');
-    } finally {
-      setBusy(false);
-    }
-  };
+    await wk.withdraw(competition.id, withdrawing.id);
+    toast(`${fullName(withdrawing)} abgemeldet`);
+    setWithdrawing(null);
+    await reload();
+  });
 
   return (
     <>

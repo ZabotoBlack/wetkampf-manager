@@ -5,7 +5,8 @@ import { useToast } from '../../components/Toast';
 import { Alert, Badge, Button, ConfirmSheet, EmptyState, Input, Section, Sheet, Spinner } from '../../components/ui';
 import { absoluteLink } from '../../services/router';
 import { wk } from '../../services/wkApi';
-import { fmtDateTime, gymnastsWord } from '../../services/wkText';
+import { useAction } from '../../services/wkHooks';
+import { fmtDateTime, gymnastsWord, errorText } from '../../services/wkText';
 import { JudgeSheet } from '../shared/EntryForms';
 import type { OfficeProps } from './OfficeApp';
 import type { WkEntry, WkInvite, WkJudge, WkQuota } from '../../types';
@@ -19,7 +20,6 @@ export const Clubs: React.FC<OfficeProps> = ({ competition }) => {
   const [entries, setEntries] = useState<WkEntry[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [club, setClub] = useState('');
-  const [busy, setBusy] = useState(false);
   const [created, setCreated] = useState<{ club: string; token: string } | null>(null);
   const [revoking, setRevoking] = useState<string | null>(null);
   const [addingJudge, setAddingJudge] = useState(false);
@@ -33,42 +33,29 @@ export const Clubs: React.FC<OfficeProps> = ({ competition }) => {
       setEntries(e);
       setError(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(errorText(err));
     }
   }, [cid]);
   useEffect(() => { void load(); }, [load]);
 
   const clubs = useMemo(() => [...new Set([...(invites ?? []).map(i => i.club), ...Object.keys(quota)])].sort((a, b) => a.localeCompare(b, 'de')), [invites, quota]);
 
-  const invite = async (e: React.FormEvent) => {
+  const [busy, run] = useAction(message => toast(message, 'error'));
+  const invite = (e: React.FormEvent) => run(async () => {
     e.preventDefault();
     if (!club.trim()) return;
-    setBusy(true);
-    try {
-      setCreated(await wk.invite(cid, club.trim()));
-      setClub('');
-      await load();
-    } catch (err) {
-      toast(err instanceof Error ? err.message : String(err), 'error');
-    } finally {
-      setBusy(false);
-    }
-  };
+    setCreated(await wk.invite(cid, club.trim()));
+    setClub('');
+    await load();
+  });
 
-  const revoke = async () => {
+  const revoke = () => run(async () => {
     if (!revoking) return;
-    setBusy(true);
-    try {
-      await wk.revokeInvite(cid, revoking);
-      toast(`Links von ${revoking} zurückgezogen`);
-      setRevoking(null);
-      await load();
-    } catch (err) {
-      toast(err instanceof Error ? err.message : String(err), 'error');
-    } finally {
-      setBusy(false);
-    }
-  };
+    await wk.revokeInvite(cid, revoking);
+    toast(`Links von ${revoking} zurückgezogen`);
+    setRevoking(null);
+    await load();
+  });
 
   const word = gymnastsWord(competition);
   const counts = entries.reduce<Record<string, number>>((m, e) => ({ ...m, [e.club]: (m[e.club] ?? 0) + 1 }), {});

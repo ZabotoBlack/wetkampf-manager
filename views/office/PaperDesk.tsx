@@ -4,8 +4,8 @@ import { useToast } from '../../components/Toast';
 import { Alert, Badge, Button, EmptyState, Field, Input, Section, Segmented, Select, Spinner, cx } from '../../components/ui';
 import { apiToPad, padToApi } from '../../components/NumberPad';
 import { wk } from '../../services/wkApi';
-import { useLiveEvents } from '../../services/wkHooks';
-import { STATUS_LABEL, deductionError, fmt, toMilli } from '../../services/wkText';
+import { useLiveEvents, useAction } from '../../services/wkHooks';
+import { STATUS_LABEL, deductionError, fmt, toMilli, errorText } from '../../services/wkText';
 import type { OfficeProps } from './OfficeApp';
 import type { WkGymnast, WkPanel, WkPanelDetail, WkPerformance } from '../../types';
 
@@ -36,7 +36,7 @@ export const PaperDesk: React.FC<OfficeProps> = ({ competition }) => {
     try {
       setPanel(await wk.panel(cid, pid));
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(errorText(err));
     }
   }, [cid, pid]);
   useEffect(() => { setSelected(null); void loadPanel(); }, [loadPanel]);
@@ -126,7 +126,6 @@ const PaperForm: React.FC<{ cid: string; competitionClasses: OfficeProps['compet
   const [d, setD] = useState('');
   const [neutral, setNeutral] = useState('');
   const [marks, setMarks] = useState<Record<string, string>>({});
-  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const form = useRef<HTMLFormElement>(null);
 
@@ -143,33 +142,27 @@ const PaperForm: React.FC<{ cid: string; competitionClasses: OfficeProps['compet
     form.current?.querySelector<HTMLInputElement>('input')?.focus();
   }, [view === null, attempt]);   // eslint-disable-line react-hooks/exhaustive-deps
 
-  const save = async (publish: boolean) => {
+  const [busy, run] = useAction(setError);
+  const save = (publish: boolean) => run(async () => {
     for (const role of eRoles) {
       const problem = deductionError(padToApi(marks[role] ?? ''));
       if (!marks[role] || problem) return setError(`${role}: ${marks[role] ? problem : 'fehlt'}`);
     }
     if (!isP && toMilli(padToApi(d)) === null) return setError('Die D-Note fehlt.');
-    setBusy(true);
     setError(null);
-    try {
-      await wk.paperEntry(cid, gymnast.entry_id, apparatus, {
-        e_marks: Object.fromEntries(eRoles.map(r => [r, padToApi(marks[r])])),
-        d: d.trim() ? padToApi(d) : null, neutral: neutral.trim() ? padToApi(neutral) : null, attempt,
-      });
-      if (publish) {
-        const score = await wk.confirm(cid, gymnast.entry_id, apparatus);
-        toast(`${gymnast.name}: ${fmt(score.final)} freigegeben`);
-        await onDone();
-      } else {
-        toast(`${attempt}. Sprung gespeichert`);
-        setAttempt(a => (a === 1 ? 2 : a));
-      }
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setBusy(false);
+    await wk.paperEntry(cid, gymnast.entry_id, apparatus, {
+      e_marks: Object.fromEntries(eRoles.map(r => [r, padToApi(marks[r])])),
+      d: d.trim() ? padToApi(d) : null, neutral: neutral.trim() ? padToApi(neutral) : null, attempt,
+    });
+    if (publish) {
+      const score = await wk.confirm(cid, gymnast.entry_id, apparatus);
+      toast(`${gymnast.name}: ${fmt(score.final)} freigegeben`);
+      await onDone();
+    } else {
+      toast(`${attempt}. Sprung gespeichert`);
+      setAttempt(a => (a === 1 ? 2 : a));
     }
-  };
+  });
 
   const onKeyDown = (e: React.KeyboardEvent<HTMLFormElement>) => {
     if (e.key !== 'Enter' || !(e.target instanceof HTMLInputElement)) return;

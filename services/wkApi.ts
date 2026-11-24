@@ -1,9 +1,8 @@
 // Client of the competition workflow API (/api/v2). Payloads are used as the backend sends
 // them (see the Wk* types in types.ts); error messages are translated in wkText.ts.
-import { api, ensureCsrf } from './apiClient';
 import { germanError } from './wkText';
 import type {
-  WkAuditEntry, WkCertificateLayout, WkCompetition, WkCompetitionListItem, WkEntry, WkEvent, WkGymnast,
+  WkAuditEntry, WkCertificateLayout, WkCompetition, WkCompetitionListItem, WkEntry, WkEvent,
   WkImportResult, WkInvite, WkJudge, WkMe, WkPanel, WkPanelDetail, WkPerformance, WkQuota, WkResultRow,
   WkScore, WkTemplate, WkTitle,
 } from '../types';
@@ -19,10 +18,22 @@ export class WkError extends Error {
 
 type Body = Record<string, unknown> | unknown[];
 
+const cookie = (name: string) => document.cookie.match(new RegExp(`(?:^|; )${name}=([^;]+)`))?.[1] ?? null;
+
+/** Requests carry the session cookie; mutating ones also the CSRF token (cookie ``csrftoken``,
+ *  set by GET /api/auth/csrf when missing). */
 async function call(path: string, init: RequestInit = {}): Promise<Response> {
+  const method = init.method ?? 'GET';
+  const headers = new Headers(init.headers);
+  if (init.body && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json');
   let response: Response;
   try {
-    response = await api(`/api/v2/${path}`, init);
+    if (method !== 'GET') {
+      if (!cookie('csrftoken')) await fetch('/api/auth/csrf', { credentials: 'include' });
+      const token = cookie('csrftoken');
+      if (token) headers.set('X-CSRFToken', decodeURIComponent(token));
+    }
+    response = await fetch(`/api/v2/${path}`, { ...init, method, headers, credentials: 'include' });
   } catch {
     throw new WkError(0, 'NETWORK', germanError(0, null));
   }
@@ -94,23 +105,13 @@ export const wk = {
       throw err;
     }
   },
-  async staffLogin(username: string, password: string) {
-    await ensureCsrf();
-    return json<{ kind: 'staff'; role: string; name: string }>('auth/staff', 'POST', { username, password });
-  },
-  async clubLogin(token: string) {
-    await ensureCsrf();
-    return json<{ kind: 'club'; club: string; competition_id: string }>('auth/club', 'POST', { token });
-  },
-  async seatLogin(competition_id: string, pin: string) {
-    await ensureCsrf();
-    return json<{ kind: 'seat'; panel: string; seat: string; apparatus: string }>('auth/seat', 'POST',
-      { competition_id, pin });
-  },
-  async logout() {
-    await ensureCsrf();
-    return json<{ ok: true }>('auth/logout', 'POST', {});
-  },
+  staffLogin: (username: string, password: string) =>
+    json<{ kind: 'staff'; role: string; name: string }>('auth/staff', 'POST', { username, password }),
+  clubLogin: (token: string) =>
+    json<{ kind: 'club'; club: string; competition_id: string }>('auth/club', 'POST', { token }),
+  seatLogin: (competition_id: string, pin: string) =>
+    json<{ kind: 'seat'; panel: string; seat: string; apparatus: string }>('auth/seat', 'POST', { competition_id, pin }),
+  logout: () => json<{ ok: true }>('auth/logout', 'POST', {}),
   createStaff: (username: string, password: string, role: string) =>
     json<{ username: string; role: string }>('staff', 'POST', { username, password, role }),
 
@@ -208,8 +209,6 @@ export const wk = {
     export: (cid: string) => `${c(cid)}/export`,
   },
 };
-
-export type { WkGymnast };
 
 /** A random key for re-sending the same E-mark after a network drop (works without HTTPS). */
 export function randomKey(): string {

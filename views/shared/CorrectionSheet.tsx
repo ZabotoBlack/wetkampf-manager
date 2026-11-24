@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useToast } from '../../components/Toast';
 import { Alert, Button, Field, Input, Segmented, Sheet, Spinner, Textarea } from '../../components/ui';
 import { wk } from '../../services/wkApi';
+import { useAction } from '../../services/wkHooks';
 import { deductionError, fmt, toMilli } from '../../services/wkText';
 import { apiToPad, padToApi } from '../../components/NumberPad';
 import type { WkPerformance } from '../../types';
@@ -19,7 +20,6 @@ export const CorrectionSheet: React.FC<{ cid: string; entryId: string; name: str
   const [neutral, setNeutral] = useState('');
   const [marks, setMarks] = useState<Record<string, string>>({});
   const [reason, setReason] = useState('');
-  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -36,7 +36,8 @@ export const CorrectionSheet: React.FC<{ cid: string; entryId: string; name: str
   const changed = (pad: string, original: string | null | undefined) =>
     pad.trim() !== '' && toMilli(padToApi(pad)) !== toMilli(original ?? '');
 
-  const submit = async () => {
+  const [busy, run] = useAction(setError);
+  const submit = () => run(async () => {
     if (!view) return;
     const body: { reason: string; attempt: number; d?: string; neutral?: string; e_marks?: Record<string, string> } = {
       reason: reason.trim(), attempt,
@@ -55,18 +56,11 @@ export const CorrectionSheet: React.FC<{ cid: string; entryId: string; name: str
     if (Object.keys(eMarks).length) body.e_marks = eMarks;
     if (!body.d && !body.neutral && !body.e_marks) return setError('Es wurde nichts geändert.');
     if (!body.reason) return setError('Bitte einen Grund angeben, z. B. „schriftliche Anfrage“.');
-    setBusy(true);
     setError(null);
-    try {
-      const score = await wk.correct(cid, entryId, apparatus, body);
-      toast(`Korrigiert: ${name} ${fmt(score.final)}`);
-      onDone();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setBusy(false);
-    }
-  };
+    const score = await wk.correct(cid, entryId, apparatus, body);
+    toast(`Korrigiert: ${name} ${fmt(score.final)}`);
+    onDone();
+  });
 
   return (
     <Sheet open title={`Korrektur · ${name}`} onClose={onClose} footer={<>

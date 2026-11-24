@@ -7,7 +7,8 @@ import {
 } from '../../components/ui';
 import { absoluteLink, navigate } from '../../services/router';
 import { wk } from '../../services/wkApi';
-import { durchgaenge, fullName, gymnastsWord, seatSummary } from '../../services/wkText';
+import { useAction } from '../../services/wkHooks';
+import { durchgaenge, fullName, gymnastsWord, seatSummary, errorText } from '../../services/wkText';
 import type { OfficeProps } from './OfficeApp';
 import { printLink } from './PrintDocs';
 import type { WkCompetition, WkEntry, WkPanel } from '../../types';
@@ -49,7 +50,7 @@ export const Panels: React.FC<OfficeProps> = ({ competition }) => {
       setEntries(e);
       setError(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(errorText(err));
     }
   }, [cid]);
   useEffect(() => { void load(); }, [load]);
@@ -197,7 +198,7 @@ const SetupWizard: React.FC<{ competition: WkCompetition; entries: WkEntry[]; pa
       toast(`${made} Kampfgerichte angelegt`);
       onDone();
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(errorText(err));
     } finally {
       setProgress(null);
     }
@@ -260,20 +261,13 @@ const ManualPanelSheet: React.FC<{ competition: WkCompetition; panels: WkPanel[]
   const [apparatus, setApparatus] = useState(competition.apparatus[0]);
   const [dg, setDg] = useState(String(Math.max(1, ...panels.map(p => p.durchgang))));
   const [setup, setSetup] = useState<PanelSetup>({ mode: 'devices', eCount: 2, withD2: false, d1AlsoE: false });
-  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const create = async () => {
-    setBusy(true);
+  const [busy, run] = useAction(setError);
+  const create = () => run(async () => {
     setError(null);
-    try {
-      const { panel } = await wk.createPanel(competition.id, { apparatus, durchgang: Number(dg) || 1, seats: seatsFor(setup), mode: setup.mode });
-      await onCreated(panel);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setBusy(false);
-    }
-  };
+    const { panel } = await wk.createPanel(competition.id, { apparatus, durchgang: Number(dg) || 1, seats: seatsFor(setup), mode: setup.mode });
+    await onCreated(panel);
+  });
   return (
     <Sheet open title="Kampfgericht anlegen" onClose={onClose} footer={<>
       <Button variant="secondary" onClick={onClose}>Abbrechen</Button>
@@ -299,7 +293,6 @@ const StartOrderSheet: React.FC<{ competition: WkCompetition; panel: WkPanel; en
   const [order, setOrder] = useState<string[]>(panel.start_order);
   const [search, setSearch] = useState('');
   const [classCode, setClassCode] = useState('');
-  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const inOrder = new Set(order);
   const candidates = entries.filter(e => !inOrder.has(e.id) && (!classCode || e.class_code === classCode)
@@ -310,19 +303,13 @@ const StartOrderSheet: React.FC<{ competition: WkCompetition; panel: WkPanel; en
     [next[i], next[i + d]] = [next[i + d], next[i]];
     return next;
   });
-  const save = async () => {
-    setBusy(true);
+  const [busy, run] = useAction(setError);
+  const save = () => run(async () => {
     setError(null);
-    try {
-      await wk.setStartOrder(competition.id, panel.id, order);
-      toast('Reihenfolge gespeichert');
-      onSaved();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setBusy(false);
-    }
-  };
+    await wk.setStartOrder(competition.id, panel.id, order);
+    toast('Reihenfolge gespeichert');
+    onSaved();
+  });
 
   return (
     <Sheet open wide title={`Reihenfolge · ${panel.apparatus} · DG ${panel.durchgang}`} onClose={onClose} footer={<>
@@ -388,26 +375,19 @@ interface IssuedPin { panel: WkPanel; seat: string; roles: string[]; pin: string
 const PinSheet: React.FC<{ competition: WkCompetition; panels: WkPanel[]; onClose: () => void }> = ({ competition, panels, onClose }) => {
   const [seat, setSeat] = useState('');
   const [issued, setIssued] = useState<IssuedPin[] | null>(null);
-  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const single = panels.length === 1 ? panels[0] : null;
 
-  const issue = async () => {
-    setBusy(true);
+  const [busy, run] = useAction(setError);
+  const issue = () => run(async () => {
     setError(null);
-    try {
-      const result: IssuedPin[] = [];
-      for (const panel of panels) {
-        const { pins } = await wk.issuePins(competition.id, panel.id, single && seat ? seat : undefined);
-        for (const [s, pin] of Object.entries(pins)) result.push({ panel, seat: s, roles: panel.seats[s], pin });
-      }
-      setIssued(result);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setBusy(false);
+    const result: IssuedPin[] = [];
+    for (const panel of panels) {
+      const { pins } = await wk.issuePins(competition.id, panel.id, single && seat ? seat : undefined);
+      for (const [s, pin] of Object.entries(pins)) result.push({ panel, seat: s, roles: panel.seats[s], pin });
     }
-  };
+    setIssued(result);
+  });
 
   const title = single ? `PINs · ${single.apparatus} · DG ${single.durchgang}` : `PINs · Durchgang ${panels[0]?.durchgang}`;
   return (

@@ -4,7 +4,8 @@ import { useToast } from '../../components/Toast';
 import { Alert, Button, Field, Input, Section, Select, Spinner, cx } from '../../components/ui';
 import { navigate } from '../../services/router';
 import { downloadFile, wk } from '../../services/wkApi';
-import { durchgaenge } from '../../services/wkText';
+import { useAction } from '../../services/wkHooks';
+import { durchgaenge, errorText } from '../../services/wkText';
 import { printLink, type PrintDoc } from './PrintDocs';
 import type { OfficeProps } from './OfficeApp';
 import type { WkCertificateLayout, WkFieldPosition } from '../../types';
@@ -51,7 +52,7 @@ export const Printing: React.FC<OfficeProps> = ({ role, competition }) => {
     try {
       await downloadFile(path, name);
     } catch (err) {
-      toast(err instanceof Error ? err.message : String(err), 'error');
+      toast(errorText(err), 'error');
     } finally {
       setBusy(null);
     }
@@ -113,7 +114,6 @@ export const Printing: React.FC<OfficeProps> = ({ role, competition }) => {
 const LayoutEditor: React.FC<{ cid: string }> = ({ cid }) => {
   const toast = useToast();
   const [layout, setLayout] = useState<WkCertificateLayout | null>(null);
-  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => { wk.layout(cid).then(setLayout).catch(err => setError(err.message)); }, [cid]);
 
@@ -125,19 +125,13 @@ const LayoutEditor: React.FC<{ cid: string }> = ({ cid }) => {
     return { ...l, fields };
   });
 
-  const save = async () => {
+  const [busy, run] = useAction(setError);
+  const save = () => run(async () => {
     if (!layout) return;
-    setBusy(true);
     setError(null);
-    try {
-      setLayout(await wk.setLayout(cid, layout));
-      toast('Urkunden-Layout gespeichert');
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setBusy(false);
-    }
-  };
+    setLayout(await wk.setLayout(cid, layout));
+    toast('Urkunden-Layout gespeichert');
+  });
 
   return (
     <Section title={<span className="flex items-center gap-2"><Ruler className="w-5 h-5" aria-hidden />Urkunden-Layout</span>}

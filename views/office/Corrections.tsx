@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { History, Pencil, Search } from 'lucide-react';
 import { Alert, Badge, Button, EmptyState, Input, Section, Segmented, Spinner } from '../../components/ui';
 import { wk } from '../../services/wkApi';
-import { STATUS_LABEL, fmt, fmtDateTime, fullName } from '../../services/wkText';
+import { STATUS_LABEL, fmt, fmtDateTime, fullName, errorText } from '../../services/wkText';
 import { CorrectionSheet } from '../shared/CorrectionSheet';
 import type { OfficeProps } from './OfficeApp';
 import type { WkAuditEntry, WkEntry, WkPerformance } from '../../types';
@@ -59,7 +59,7 @@ export const Corrections: React.FC<OfficeProps> = ({ competition }) => {
       setAudit(a);
       setError(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(errorText(err));
     }
   }, [cid, entry, apparatus]);
   useEffect(() => { void load(); }, [load]);

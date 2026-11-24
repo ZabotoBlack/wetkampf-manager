@@ -3,8 +3,8 @@ import { CheckCircle2, Circle, Hash, LockOpen } from 'lucide-react';
 import { useToast } from '../../components/Toast';
 import { Alert, Badge, Button, ConfirmSheet, Section, Segmented, Spinner, Stat, cx } from '../../components/ui';
 import { wk } from '../../services/wkApi';
-import { useLiveEvents } from '../../services/wkHooks';
-import { durchgaenge, fmtDate, gymnastsWord, registrationState } from '../../services/wkText';
+import { useLiveEvents, useAction } from '../../services/wkHooks';
+import { durchgaenge, fmtDate, gymnastsWord, registrationState, errorText } from '../../services/wkText';
 import type { OfficeProps, SectionKey } from './OfficeApp';
 import type { WkEntry, WkInvite, WkPanel, WkPanelDetail, WkQuota } from '../../types';
 
@@ -17,7 +17,6 @@ export const Overview: React.FC<OfficeProps> = ({ role, competition, reloadCompe
   const [panels, setPanels] = useState<WkPanel[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [asking, setAsking] = useState<'open' | 'numbers' | null>(null);
-  const [busy, setBusy] = useState(false);
   const organiser = role === 'organiser';
 
   const load = useCallback(async () => {
@@ -29,25 +28,19 @@ export const Overview: React.FC<OfficeProps> = ({ role, competition, reloadCompe
       if (organiser) setInvites(await wk.invites(cid));
       setError(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(errorText(err));
     }
   }, [cid, organiser]);
   useEffect(() => { void load(); }, [load]);
 
-  const act = async (kind: 'open' | 'numbers') => {
-    setBusy(true);
-    try {
-      if (kind === 'open') await wk.openRegistration(cid);
-      else await wk.assignStartNumbers(cid);
-      toast(kind === 'open' ? 'Meldung geöffnet' : 'Startnummern vergeben');
-      setAsking(null);
-      await Promise.all([reloadCompetition(), load()]);
-    } catch (err) {
-      toast(err instanceof Error ? err.message : String(err), 'error');
-    } finally {
-      setBusy(false);
-    }
-  };
+  const [busy, run] = useAction(message => toast(message, 'error'));
+  const act = (kind: 'open' | 'numbers') => run(async () => {
+    if (kind === 'open') await wk.openRegistration(cid);
+    else await wk.assignStartNumbers(cid);
+    toast(kind === 'open' ? 'Meldung geöffnet' : 'Startnummern vergeben');
+    setAsking(null);
+    await Promise.all([reloadCompetition(), load()]);
+  });
 
   const state = registrationState(competition);
   const word = gymnastsWord(competition);
