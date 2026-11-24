@@ -120,7 +120,7 @@ const CompetitionList: React.FC<{ me: WkMe; onLogout: () => void }> = ({ me, onL
             <ul className="divide-y divide-gray-100">
               {list.map(c => (
                 <li key={c.id}>
-                  <a href={`#/buero/${encodeURIComponent(c.id)}`} className="flex items-center gap-3 px-4 py-3 min-h-[64px] hover:bg-gray-50 focus:outline-none focus-visible:bg-blue-50">
+                  <a href={`#/buero/${encodeURIComponent(c.id)}`} className="flex items-center gap-3 px-4 py-3 min-h-[64px] hover:bg-gray-50 focus:outline-hidden focus-visible:bg-blue-50">
                     <div className="flex-1 min-w-0">
                       <p className="font-semibold truncate">{c.name}</p>
                       <p className="text-sm text-gray-500">Meldeschluss {fmtDateTime(c.registration_deadline)}</p>

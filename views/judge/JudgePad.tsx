@@ -144,7 +144,7 @@ const GymnastCard: React.FC<{ gymnast: WkGymnast }> = ({ gymnast }) => (
       </div>
       <div className="min-w-0 flex-1">
         <p className="text-xs font-semibold uppercase tracking-wide text-blue-700">Jetzt am Gerät</p>
-        <p className="text-2xl font-bold text-gray-900 leading-tight break-words">{gymnast.name}</p>
+        <p className="text-2xl font-bold text-gray-900 leading-tight wrap-break-word">{gymnast.name}</p>
         <p className="text-gray-600 truncate">{gymnast.club}</p>
         <div className="flex flex-wrap gap-1.5 mt-1">
           <Badge tone="info">{gymnast.class_code}</Badge>

@@ -40,7 +40,7 @@ export const Button: React.FC<ButtonProps> = ({
     aria-busy={busy || undefined}
     className={cx(
       'inline-flex items-center justify-center gap-2 rounded-lg font-semibold transition-colors select-none',
-      'focus:outline-none focus-visible:ring-4 focus-visible:ring-blue-300 disabled:cursor-not-allowed',
+      'focus:outline-hidden focus-visible:ring-4 focus-visible:ring-blue-300 disabled:cursor-not-allowed',
       VARIANT[variant], SIZE[size], block && 'w-full', className,
     )}
     {...rest}
@@ -66,7 +66,7 @@ export const Field: React.FC<{
 };
 
 const inputClass = 'w-full min-h-[48px] rounded-lg border border-gray-300 bg-white px-3 text-base text-gray-900 ' +
-  'focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-200 disabled:bg-gray-100';
+  'focus:border-blue-600 focus:outline-hidden focus:ring-2 focus:ring-blue-200 disabled:bg-gray-100';
 
 export const Input = React.forwardRef<HTMLInputElement, React.InputHTMLAttributes<HTMLInputElement>>(
   ({ className, ...rest }, ref) => <input ref={ref} className={cx(inputClass, className)} {...rest} />,
@@ -139,7 +139,7 @@ export const EmptyState: React.FC<{ icon?: React.ReactNode; title: string; child
 // ---------------------------------------------------------------- layout
 export const Section: React.FC<{ title?: React.ReactNode; actions?: React.ReactNode; children: React.ReactNode;
   className?: string; flush?: boolean }> = ({ title, actions, children, className, flush }) => (
-  <section className={cx('bg-white rounded-xl shadow-sm border border-gray-200', className)}>
+  <section className={cx('bg-white rounded-xl shadow-xs border border-gray-200', className)}>
     {(title || actions) && (
       <header className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 border-b border-gray-100">
         {title && <h2 className="text-base md:text-lg font-semibold text-gray-900">{title}</h2>}
@@ -161,8 +161,8 @@ export function Segmented<T extends string | number>({ value, options, onChange,
         <button key={String(o.value)} type="button" role="radio" aria-checked={o.value === value}
           onClick={() => onChange(o.value)}
           className={cx('flex-1 min-h-[44px] rounded-md px-3 text-sm font-semibold transition-colors',
-            'focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400',
-            o.value === value ? 'bg-white text-blue-800 shadow' : 'text-gray-600 hover:text-gray-900')}>
+            'focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-400',
+            o.value === value ? 'bg-white text-blue-800 shadow-sm' : 'text-gray-600 hover:text-gray-900')}>
           {o.label}
         </button>
       ))}
@@ -189,7 +189,7 @@ export const Sheet: React.FC<{ open: boolean; title: string; onClose: () => void
           <header className="flex items-center justify-between gap-2 px-4 py-3 border-b border-gray-100">
             <h2 className="text-lg font-semibold text-gray-900">{title}</h2>
             <button type="button" onClick={onClose} aria-label="Schließen"
-              className="p-2 -mr-2 rounded-full text-gray-500 hover:bg-gray-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400">
+              className="p-2 -mr-2 rounded-full text-gray-500 hover:bg-gray-100 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-400">
               <X className="w-6 h-6" aria-hidden />
             </button>
           </header>

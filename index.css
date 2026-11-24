@@ -1,6 +1,27 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+/* Tailwind 4, compiled at build time by @tailwindcss/vite. Only the frontend is scanned for classes. */
+@import 'tailwindcss' source(none);
+@source './index.html';
+@source './*.tsx';
+@source './components';
+@source './views';
+@source './services';
+
+/* Tailwind 3 defaults the screens were designed with: gray-200 borders and the pointer
+   cursor on buttons (Tailwind 4 uses currentcolor and the browser's default cursor). */
+@layer base {
+  *,
+  ::after,
+  ::before,
+  ::backdrop,
+  ::file-selector-button {
+    border-color: var(--color-gray-200, currentcolor);
+  }
+
+  button:not(:disabled),
+  [role='button']:not(:disabled) {
+    cursor: pointer;
+  }
+}
 
 html {
   -webkit-tap-highlight-color: transparent;
@@ -12,22 +33,26 @@ body {
   background-color: #f3f4f6;
 }
 
+/* Own utilities: sorted in with Tailwind's, so variants such as md:max-w-lg still win
+   (plain CSS outside a layer would beat every Tailwind class). */
+
 /* Bottom bars and sheets clear the iPhone home indicator. */
-.wk-safe-bottom {
+@utility wk-safe-bottom {
   padding-bottom: env(safe-area-inset-bottom);
 }
 
-.wk-sheet::backdrop {
-  background: rgb(17 24 39 / 0.55);
-}
-
-.wk-sheet {
+/* Dialogs: full width on phones (the browser default leaves a margin). */
+@utility wk-sheet {
   max-width: 100vw;
 }
 
 /* Number inputs: tabular digits so values line up. */
-.wk-num {
+@utility wk-num {
   font-variant-numeric: tabular-nums;
+}
+
+.wk-sheet::backdrop {
+  background: rgb(17 24 39 / 0.55);
 }
 
 /* Printing: when a .wk-print area is on screen, only that area is printed. */

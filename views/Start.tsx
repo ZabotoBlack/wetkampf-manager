@@ -41,7 +41,7 @@ export const Start: React.FC = () => {
   }, []);
 
   return (
-    <div className="min-h-screen bg-gradient-to-b from-blue-700 to-blue-900 flex flex-col">
+    <div className="min-h-screen bg-linear-to-b from-blue-700 to-blue-900 flex flex-col">
       <header className="px-4 pt-10 pb-6 text-center text-white">
         <Activity className="w-12 h-12 mx-auto mb-3" aria-hidden />
         <h1 className="text-2xl md:text-3xl font-bold">Turnwettkampf-Manager</h1>
@@ -50,7 +50,7 @@ export const Start: React.FC = () => {
       <main className="flex-1 w-full max-w-3xl mx-auto px-4 pb-10">
         {me && (
           <a href={resume(me).href}
-            className="mb-4 flex items-center justify-between gap-3 rounded-xl bg-white/15 text-white px-4 py-3 hover:bg-white/25 focus:outline-none focus-visible:ring-4 focus-visible:ring-white/60">
+            className="mb-4 flex items-center justify-between gap-3 rounded-xl bg-white/15 text-white px-4 py-3 hover:bg-white/25 focus:outline-hidden focus-visible:ring-4 focus-visible:ring-white/60">
             <span className="font-medium">{resume(me).text}</span>
             <ChevronRight className="w-5 h-5" aria-hidden />
           </a>
@@ -59,7 +59,7 @@ export const Start: React.FC = () => {
           {AREAS.map(area => (
             <li key={area.href}>
               <a href={area.href}
-                className="h-full flex md:flex-col items-center md:items-start gap-4 rounded-2xl bg-white p-4 md:p-5 shadow-lg hover:shadow-xl transition-shadow focus:outline-none focus-visible:ring-4 focus-visible:ring-white/70">
+                className="h-full flex md:flex-col items-center md:items-start gap-4 rounded-2xl bg-white p-4 md:p-5 shadow-lg hover:shadow-xl transition-shadow focus:outline-hidden focus-visible:ring-4 focus-visible:ring-white/70">
                 <span className={`${area.color} text-white rounded-xl p-3 shrink-0`}>{area.icon}</span>
                 <span className="flex-1">
                   <span className="block text-lg font-bold text-gray-900">{area.title}</span>
