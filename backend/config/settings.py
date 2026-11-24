@@ -80,6 +80,7 @@ DATABASES = {
             "sqlite:///" + str(BASE_DIR / "build.sqlite3"),
         ),
         conn_max_age=600,
+        conn_health_checks=True,   # a dropped connection (Postgres restart) is replaced, not an error
     ),
 }
 
@@ -157,6 +158,9 @@ SECURE_CSP = {
 }
 # Static files are only used by this site (no Access-Control-Allow-Origin: *).
 WHITENOISE_ALLOW_ALL_ORIGINS = False
+# Vite names every file in assets/ by its content hash: browsers may keep them forever
+# (index.html itself is never cached, see config/urls.py).
+WHITENOISE_IMMUTABLE_FILE_TEST = r"^/static/assets/"
 # Outside DEBUG the site is HTTPS-only (secure cookies above). Caddy terminates TLS;
 # Django also redirects plain HTTP and sends HSTS. The container healthcheck calls
 # /api/health directly over HTTP, so it is exempt from the redirect.
