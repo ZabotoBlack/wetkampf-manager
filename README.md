@@ -6,7 +6,7 @@ club registration, judging on phones and tablets, live results, certificates.
 ## Stack
 
 - **Frontend**: React 19 + TypeScript + Vite + Tailwind CSS 3 (compiled at build time)
-- **Backend**: Django 6 + DRF + Channels (WebSocket live rankings)
+- **Backend**: Django 6 + DRF + Channels (WebSocket live updates)
 - **Competition rules**: `backend/domain/` — framework-free, exact points, specified by the frozen tests in `backend/tests/spec/`
 - **DB**: PostgreSQL 18
 - **Proxy / TLS**: Caddy 2
@@ -41,23 +41,7 @@ Seat PINs and invite tokens travel after the `#` of the link, so they never reac
 
 Screens update live: each open screen holds one WebSocket per competition (`/ws/v2/competitions/<id>/events`) that announces every change; the screen then fetches the new events over HTTP. If the socket is blocked or drops, screens fall back to polling and catch up on reconnect.
 
-### Earlier club-league screens (`#/liga`)
-
-The original screens for clubs, teams and rankings (`/api/`) are still available from the start page. Seed their demo data (creates the three demo users):
-
-```bash
-docker compose exec app python manage.py seed_demo
-```
-
-Open http://localhost/#/liga — log in with one of:
-
-| Role  | PIN  |
-|-------|------|
-| Admin | 9999 |
-| Judge | 1234 |
-| Coach | 1111 |
-
-The Django admin (CSV/Excel roster import, audit history) is at http://localhost/admin/ — use username `admin`, password `admin`, then change it.
+The Django admin (staff accounts) is at http://localhost/admin/ for superusers (`docker compose exec app python manage.py createsuperuser`).
 
 ## Production
 
@@ -98,13 +82,13 @@ Run the backend separately (`cd backend && DJANGO_DEBUG=1 python manage.py migra
 
 ```
 .
-├── App.tsx            # routes: start page, #/buero, #/kampfrichter, #/verein, #/liga
-├── views/             # office/, judge/, club/, shared/ (+ the earlier club-league views)
+├── App.tsx            # routes: start page, #/buero, #/kampfrichter, #/verein
+├── views/             # office/, judge/, club/, shared/, start page
 ├── components/        # ui.tsx (buttons, fields, sheets …), AppShell, NumberPad, QrCode, Toast
 ├── services/          # wkApi.ts (/api/v2 client), wkText.ts (German labels, points), router.ts
 ├── backend/
-│   ├── config/        # Django project (settings, urls, asgi)
-│   ├── tournament/    # Clubs, teams, gymnasts, scores, rankings (/api/)
+│   ├── config/        # Django project (settings, urls, asgi, /api/health, /api/auth/csrf)
+│   ├── tournament/    # User model only (AUTH_USER_MODEL; historical app name)
 │   ├── competition/   # Registration, judging, results, files (/api/v2/), journal
 │   ├── domain/        # Competition rules (framework-free)
 │   ├── fileio/        # Excel import/export, certificate PDF

@@ -331,9 +331,11 @@ The **competition-level config** (from the Ausschreibung) sits on top: classes, 
 
 ## 4. Gap analysis against the current code
 
+Written against the original club-league code (`/api/`, `#/liga`), which was removed on 2026-11-24 once the competition workflow replaced it.
+
 | Area | Current state | Needed |
 |---|---|---|
-| Competition | `name`, `date`, `active` ([backend/models.py](../backend/models.py)) | level, organiser, venue, **ruleset version**, Durchgänge, status |
+| Competition | `name`, `date`, `active` (`tournament/models.py`) | level, organiser, venue, **ruleset version**, Durchgänge, status |
 | Classes | only `Gymnast.competition_class` string | `CompetitionClass` entity (section 2.1.2) |
 | Entry | Gymnast belongs directly to a Team | `Entry` = gymnast × class with start no., declared level **per apparatus**, a.K. flag. Team is optional |
 | Team | `Team.gymnastIds` | `TeamEntry` with class, members and **line-up per apparatus** |
@@ -343,8 +345,8 @@ The **competition-level config** (from the Ausschreibung) sits on top: classes, 
 | Squads | `Squad.starting_apparatus` | Riege with ordered start list, Durchgang, rotation plan |
 | Number type | scores are `Float` columns / JS `number` | integer thousandths or `NUMERIC(6,3)`. Floats produce ties that aren't ties (0.1 + 0.2 ≠ 0.3) |
 | Vaults | none | vault catalogue per ruleset (DTB + Turngau "S" vaults, A/B variants) and 2 attempts per performance |
-| E-averaging | [services/scoringLogic.ts](../services/scoringLogic.ts): 3 judges → mean of all 3, logic lives in the frontend | rule from the ruleset (men: two closest), computed in the backend |
-| P scoring | `Startwert − deductions` (`P_DEFAULTS` 11…19 in [constants.ts](../constants.ts)) | D = P − W.d.E., E = 10 − avg. E-deductions (result is the same, but D and E must be stored separately for result lists and corrections) |
+| E-averaging | `services/scoringLogic.ts`: 3 judges → mean of all 3, logic lives in the frontend | rule from the ruleset (men: two closest), computed in the backend |
+| P scoring | `Startwert − deductions` (`P_DEFAULTS` 11…19 in `constants.ts`) | D = P − W.d.E., E = 10 − avg. E-deductions (result is the same, but D and E must be stored separately for result lists and corrections) |
 | KM scoring | `D + E − neutral` with D typed in | optional D-calculator, vault rules, short exercise |
 | Roles | ADMIN, JUDGE, COACH | + Wettkampfleitung, Kampfrichtereinsatzleitung, D1, E-judge, secretary, public viewer |
 

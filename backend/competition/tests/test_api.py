@@ -190,7 +190,6 @@ def test_club_sessions_are_scoped_and_revocable(admin):
     org, club, anna = setup_competition()
     assert club("GET", "competitions/other-competition/entries").status_code == 403
     assert club("GET", "competitions").status_code == 403     # staff only
-    assert club("GET", "/api/clubs/").status_code in (401, 403)    # no access to the tournament API
     org("POST", f"competitions/{CID}/club-invites/revoke", json={"club": "TSV Alpha"})
     assert club("GET", f"competitions/{CID}/entries").status_code == 401
     assert Party()("POST", "auth/club", json={"token": "x" * 20}).status_code == 401

@@ -1,5 +1,0 @@
-{
-  "name": "Turnwettkampf-Manager",
-  "description": "A comprehensive gymnastics competition management system supporting DTB standards (P-Stufen & LK). Features role-based access for Admins, Judges, and Coaches with real-time scoring and ranking calculations.",
-  "requestFramePermissions": []
-}
