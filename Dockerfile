@@ -22,7 +22,10 @@ ENV PYTHONUNBUFFERED=1 \
     DJANGO_SETTINGS_MODULE=config.settings
 
 # Debian security fixes that are newer than the base image (found by Trivy in CI).
-RUN apt-get update \
+# CI passes today's date here, so the layer cache cannot keep a stale upgrade for long.
+ARG APT_REFRESH=unset
+RUN echo "apt refresh: $APT_REFRESH" \
+    && apt-get update \
     && apt-get upgrade -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 

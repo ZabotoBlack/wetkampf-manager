@@ -25,7 +25,7 @@ backend ──► sonarqube     frontend     dependencies     secrets     image
 | **frontend** | `npm ci --ignore-scripts` · `tsc --noEmit` · `vite build` | type error, build error |
 | **dependencies** | `pip-audit` (both lock files) · `npm audit --omit=dev` | known vulnerability (npm: high or critical) |
 | **secrets** | gitleaks over the whole git history | committed secret |
-| **image** | build the production image (layer cache) · Trivy on Dockerfile/compose/lock files and on the image | HIGH/CRITICAL finding with a fix available |
+| **image** | build the production image (layer cache; the Debian `apt-get upgrade` layer is rebuilt once a day via the `APT_REFRESH` build arg) · Trivy on Dockerfile/compose/lock files and on the image | HIGH/CRITICAL finding with a fix available |
 | **ci-ok** | sums up all jobs | any job failed (skipped is fine) |
 
 The weekly run catches new advisories for unchanged code; SonarQube is skipped there.
