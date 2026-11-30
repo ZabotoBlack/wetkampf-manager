@@ -104,6 +104,28 @@ jobs:
           project-key: ZabotoBlack_wetkampf-manager
       - name: SonarQube Cloud scan
         uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16 # v8.5.1
+      - name: Report processing and quality gate
+        # The scan only uploads the report; SonarQube Cloud processes it afterwards. Wait for
+        # that, print the server's error if processing failed, then enforce the quality gate.
+        timeout-minutes: 5
+        run: |
+          task_url=$(grep '^ceTaskUrl=' .scannerwork/report-task.txt | cut -d= -f2-)
+          while :; do
+            task=$(curl -sSf -u "$SONAR_TOKEN:" "$task_url")
+            status=$(jq -r .task.status <<<"$task")
+            case $status in SUCCESS|FAILED|CANCELED) break ;; esac
+            sleep 5
+          done
+          echo "Report processing: $status"
+          if [ "$status" != SUCCESS ]; then
+            echo "::error::SonarQube Cloud could not process the report: $(jq -r '.task.errorMessage // "no message"' <<<"$task")"
+            exit 1
+          fi
+          gate=$(curl -sSf -u "$SONAR_TOKEN:" \
+            "https://sonarcloud.io/api/qualitygates/project_status?analysisId=$(jq -r .task.analysisId <<<"$task")")
+          jq -r '.projectStatus | "Quality gate: \(.status)", (.conditions[] | select(.status == "ERROR")
+            | "::error::\(.metricKey) = \(.actualValue) (threshold \(.comparator) \(.errorThreshold))")' <<<"$gate"
+          [ "$(jq -r .projectStatus.status <<<"$gate")" != ERROR ]
 
   frontend:
     name: Frontend (types, build)
