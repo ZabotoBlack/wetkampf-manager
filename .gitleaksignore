@@ -1,0 +1,4 @@
+# False positives: `curl -u "$SONAR_TOKEN:"` passes an environment variable, not a secret.
+# Commit e963011 (PR #30) used it before the step switched to --oauth2-bearer.
+e963011bec4f8674abc9d02928a1b4ca3b6977e9:.github/workflows/ci.yml:curl-auth-user:114
+e963011bec4f8674abc9d02928a1b4ca3b6977e9:.github/workflows/ci.yml:curl-auth-user:124

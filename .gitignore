@@ -24,6 +24,10 @@ dist-ssr
 *.sln
 *.sw?
 
+# Claude Code local session state
+.claude/scheduled_tasks.lock
+.claude/settings.local.json
+
 # Env / secrets
 .env
 .env.*

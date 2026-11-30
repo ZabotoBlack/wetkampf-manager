@@ -72,7 +72,10 @@ jobs:
     needs: backend
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    # No secrets for fork and Dependabot PRs; no point on the weekly schedule.
+    permissions:
+      contents: read
+      id-token: write         # GitHub OIDC token, exchanged for a short-lived SonarQube token
+    # Fork and Dependabot PRs get no OIDC token; no point on the weekly schedule.
     if: >-
       github.event_name != 'schedule' &&
       (github.event_name != 'pull_request' ||
@@ -94,10 +97,35 @@ jobs:
           path: ~/.sonar/cache
           key: sonar-${{ runner.os }}-${{ github.run_id }}
           restore-keys: sonar-${{ runner.os }}-
+      - name: SonarQube Cloud login (OIDC, no stored secret)
+        # Exports a short-lived, project-scoped SONAR_TOKEN for the scan step.
+        uses: SonarSource/sonarqube-auth-action@b372e2c2930aadfcc4f4399446da1e12772709ad # v1.2
+        with:
+          project-key: ZabotoBlack_wetkampf-manager
       - name: SonarQube Cloud scan
-        uses: SonarSource/sonarqube-scan-action@e805d875275f728fac1885b413934be6d7c63f65 # v8.4.1
-        env:
-          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16 # v8.5.1
+      - name: Report processing and quality gate
+        # The scan only uploads the report; SonarQube Cloud processes it afterwards. Wait for
+        # that, print the server's error if processing failed, then enforce the quality gate.
+        timeout-minutes: 5
+        run: |
+          task_url=$(grep '^ceTaskUrl=' .scannerwork/report-task.txt | cut -d= -f2-)
+          while :; do
+            task=$(curl -sSf --oauth2-bearer "$SONAR_TOKEN" "$task_url")
+            status=$(jq -r .task.status <<<"$task")
+            case $status in SUCCESS|FAILED|CANCELED) break ;; esac
+            sleep 5
+          done
+          echo "Report processing: $status"
+          if [ "$status" != SUCCESS ]; then
+            echo "::error::SonarQube Cloud could not process the report: $(jq -r '.task.errorMessage // "no message"' <<<"$task")"
+            exit 1
+          fi
+          gate=$(curl -sSf --oauth2-bearer "$SONAR_TOKEN" \
+            "https://sonarcloud.io/api/qualitygates/project_status?analysisId=$(jq -r .task.analysisId <<<"$task")")
+          jq -r '.projectStatus | "Quality gate: \(.status)", (.conditions[] | select(.status == "ERROR")
+            | "::error::\(.metricKey) = \(.actualValue) (threshold \(.comparator) \(.errorThreshold))")' <<<"$gate"
+          [ "$(jq -r .projectStatus.status <<<"$gate")" != ERROR ]
 
   frontend:
     name: Frontend (types, build)
