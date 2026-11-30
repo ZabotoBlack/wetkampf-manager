@@ -29,8 +29,10 @@ backend ──► sonarqube     frontend     dependencies     secrets     image
 | **ci-ok** | sums up all jobs | any job failed (skipped is fine) |
 
 The weekly run catches new advisories for unchanged code; SonarQube is skipped there.
-Pull requests from forks and from Dependabot get no secrets, so *sonarqube* is skipped
-for them.
+*sonarqube* logs in to SonarQube Cloud with GitHub OIDC (`sonarqube-auth-action`): the
+job's OIDC token is exchanged for a short-lived, project-scoped token, so there is no
+stored `SONAR_TOKEN` secret that can expire. Pull requests from forks and from Dependabot
+get no OIDC token, so *sonarqube* is skipped for them.
 
 ### `dast.yml`
 
