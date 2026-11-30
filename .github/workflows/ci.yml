@@ -111,7 +111,7 @@ jobs:
         run: |
           task_url=$(grep '^ceTaskUrl=' .scannerwork/report-task.txt | cut -d= -f2-)
           while :; do
-            task=$(curl -sSf -u "$SONAR_TOKEN:" "$task_url")
+            task=$(curl -sSf --oauth2-bearer "$SONAR_TOKEN" "$task_url")
             status=$(jq -r .task.status <<<"$task")
             case $status in SUCCESS|FAILED|CANCELED) break ;; esac
             sleep 5
@@ -121,7 +121,7 @@ jobs:
             echo "::error::SonarQube Cloud could not process the report: $(jq -r '.task.errorMessage // "no message"' <<<"$task")"
             exit 1
           fi
-          gate=$(curl -sSf -u "$SONAR_TOKEN:" \
+          gate=$(curl -sSf --oauth2-bearer "$SONAR_TOKEN" \
             "https://sonarcloud.io/api/qualitygates/project_status?analysisId=$(jq -r .task.analysisId <<<"$task")")
           jq -r '.projectStatus | "Quality gate: \(.status)", (.conditions[] | select(.status == "ERROR")
             | "::error::\(.metricKey) = \(.actualValue) (threshold \(.comparator) \(.errorThreshold))")' <<<"$gate"
