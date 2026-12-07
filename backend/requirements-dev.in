@@ -5,7 +5,7 @@ pytest==9.2.0
 pytest-django==4.14.0
 pytest-cov==7.1.0
 pip-audit==2.10.1
-ruff==0.17.5
+ruff==0.17.6
 # OpenAPI description for the ZAP API scan (manage.py generateschema)
 inflection==0.5.1
 uritemplate==4.2.0
