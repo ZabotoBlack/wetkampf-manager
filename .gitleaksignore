@@ -1,0 +1,3 @@
+# False alarm: `curl -u "$SONAR_TOKEN:"` names a variable, it holds no secret.
+e963011bec4f8674abc9d02928a1b4ca3b6977e9:.github/workflows/ci.yml:curl-auth-user:114
+e963011bec4f8674abc9d02928a1b4ca3b6977e9:.github/workflows/ci.yml:curl-auth-user:124
