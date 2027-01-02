@@ -79,8 +79,9 @@ DATABASES = {
             "DATABASE_URL",
             "sqlite:///" + str(BASE_DIR / "build.sqlite3"),
         ),
-        conn_max_age=600,
-        conn_health_checks=True,   # a dropped connection (Postgres restart) is replaced, not an error
+        # Close after every request. Under ASGI each request gets a thread of its own, so a connection kept
+        # open is never used again, and Postgres refuses everybody after 100 of them.
+        conn_max_age=0,
     ),
 }
 
